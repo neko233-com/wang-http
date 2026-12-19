@@ -1,0 +1,59 @@
+import "../src/lib.wang" as http;
+
+@Test
+fn renders_request_with_sorted_headers_and_length() {
+    var r = http.NewRequest("POST", "/api/login?x=1");
+    r = http.SetHeader(r, "X-Trace", "abc");
+    r = http.SetHeader(r, "Accept", "application/json");
+    r.Body = "hello";
+    let wire: string = http.RenderRequest(r);
+    Assert(wire.StartsWith("POST /api/login?x=1 HTTP/1.1\r\n"));
+    Assert(wire.Contains("Accept: application/json\r\nX-Trace: abc\r\n"));
+    Assert(wire.Contains("Content-Length: 5\r\n\r\nhello"));
+}
+
+@Test
+fn renders_response() {
+    var r = http.NewResponse(201, "Created");
+    r = http.SetResponseHeader(r, "Content-Type", "text/plain");
+    r.Body = "ok";
+    AssertEq(http.RenderResponse(r), "HTTP/1.1 201 Created\r\nContent-Type: text/plain\r\nContent-Length: 2\r\n\r\nok");
+}
+
+@Test
+fn parses_query_target() {
+    let q = http.ParseTarget("/p?a=1&b=two&flag");
+    AssertEq(q.Get("a"), "1");
+    AssertEq(q.Get("b"), "two");
+    AssertEq(q.Get("flag"), "");
+    AssertEq(http.ParseTarget("/plain").Len(), 0);
+}
+
+@Test
+fn routes_static_and_params() {
+    let r = new http.Router { Routes: List.New() };
+    r.Add("GET", "/users/:id/posts/:post", 11);
+    r.Add("POST", "/users", 12);
+    let m = r.Match("get", "/users/42/posts/7");
+    Assert(m.Ok);
+    AssertEq(m.Handler, 11);
+    AssertEq(m.Params.Get("id"), "42");
+    AssertEq(m.Params.Get("post"), "7");
+    let s = r.Match("POST", "/users?dry=1");
+    Assert(s.Ok);
+    AssertEq(s.Handler, 12);
+}
+
+@Test
+fn distinguishes_404_and_405() {
+    let r = new http.Router { Routes: List.New() };
+    r.Add("GET", "/items/:id", 1);
+    let wrong_method = r.Match("DELETE", "/items/3");
+    Assert(!wrong_method.Ok);
+    AssertEq(wrong_method.Status, 405);
+    let missing = r.Match("GET", "/nope/3");
+    Assert(!missing.Ok);
+    AssertEq(missing.Status, 404);
+    let empty_seg = r.Match("GET", "/items/");
+    AssertEq(empty_seg.Status, 404);
+}

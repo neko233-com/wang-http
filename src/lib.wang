@@ -1,0 +1,178 @@
+// wang-http — Offline HTTP request/response builders and segment router.
+
+fn CRLF() -> string { return Crypto.HexDecode("0d0a"); }
+
+pub class Request {
+    Method: string;
+    Target: string;
+    Headers: Map<string, string>;
+    Body: string;
+}
+
+pub class Response {
+    Status: int64;
+    Reason: string;
+    Headers: Map<string, string>;
+    Body: string;
+}
+
+pub fn NewRequest(method: string, target: string) -> Request {
+    return new Request { Method: method, Target: target, Headers: Map.New(), Body: "" };
+}
+
+pub fn SetHeader(req: Request, name: string, value: string) -> Request {
+    req.Headers.Set(name, value);
+    return req;
+}
+
+fn SortedKeys(m: Map<string, string>) -> List<string> {
+    let keys: List<string> = List.New();
+    let raw = m.Keys();
+    var i: int64 = 0;
+    while (i < raw.Len()) {
+        let k: string = raw.Get(i as int32);
+        var j: int64 = 0;
+        var placed: bool = false;
+        while (j < keys.Len()) {
+            if (k < keys.Get(j as int32)) { keys.Insert(j as int32, k); placed = true; break; }
+            j += 1;
+        }
+        if (!placed) { keys.Push(k); }
+        i += 1;
+    }
+    return keys;
+}
+
+pub fn RenderRequest(req: Request) -> string {
+    var out: string = req.Method + " " + req.Target + " HTTP/1.1" + CRLF();
+    let keys = SortedKeys(req.Headers);
+    var i: int64 = 0;
+    while (i < keys.Len()) {
+        if (keys.Get(i as int32).ToLower() != "content-length") {
+            let k: string = keys.Get(i as int32);
+            out += k + ": " + req.Headers.Get(k) + CRLF();
+        }
+        i += 1;
+    }
+    if (req.Body != "") { out += "Content-Length: " + "{req.Body.Len()}" + CRLF(); }
+    out += CRLF();
+    out += req.Body;
+    return out;
+}
+
+pub fn NewResponse(status: int64, reason: string) -> Response {
+    return new Response { Status: status, Reason: reason, Headers: Map.New(), Body: "" };
+}
+
+pub fn SetResponseHeader(res: Response, name: string, value: string) -> Response {
+    res.Headers.Set(name, value);
+    return res;
+}
+
+pub fn RenderResponse(res: Response) -> string {
+    var out: string = "HTTP/1.1 " + "{res.Status}" + " " + res.Reason + CRLF();
+    let keys = SortedKeys(res.Headers);
+    var i: int64 = 0;
+    while (i < keys.Len()) {
+        let k: string = keys.Get(i as int32);
+        if (k.ToLower() != "content-length") {
+            out += k + ": " + res.Headers.Get(k) + CRLF();
+        }
+        i += 1;
+    }
+    out += "Content-Length: " + "{res.Body.Len()}" + CRLF();
+    out += CRLF();
+    out += res.Body;
+    return out;
+}
+
+pub fn ParseTarget(target: string) -> Map<string, string> {
+    let out: Map<string, string> = Map.New();
+    let qpos: int64 = target.IndexOf("?");
+    if (qpos < 0) { return out; }
+    let query: string = target.Substr((qpos + 1) as int32, target.Len() - (qpos + 1) as int32);
+    let parts = query.Split("&");
+    var i: int64 = 0;
+    while (i < parts.Len()) {
+        let pair: string = parts.Get(i as int32);
+        if (pair != "") {
+            let eq: int64 = pair.IndexOf("=");
+            if (eq >= 0) {
+                out.Set(pair.Substr(0, eq as int32), pair.Substr((eq + 1) as int32, pair.Len() - (eq + 1) as int32));
+            } else {
+                out.Set(pair, "");
+            }
+        }
+        i += 1;
+    }
+    return out;
+}
+
+fn PathOf(target: string) -> string {
+    let q: int64 = target.IndexOf("?");
+    if (q >= 0) { return target.Substr(0, q as int32); }
+    return target;
+}
+
+pub class Route {
+    Method: string;
+    Pattern: string;
+    Handler: int64;
+}
+
+pub class Match {
+    Ok: bool;
+    Status: int64;
+    Handler: int64;
+    Params: Map<string, string>;
+}
+
+pub class Router {
+    Routes: List<Route>;
+
+    pub fn Add(method: string, pattern: string, handler: int64) -> void {
+        let m: string = method.ToUpper();
+        let r = new Route { Method: m, Pattern: pattern, Handler: handler };
+        self.Routes.Push(r);
+    }
+
+    pub fn Match(method: string, target: string) -> Match {
+        let m: string = method.ToUpper();
+        let path: string = PathOf(target);
+        let req_segs = path.Split("/");
+        var method_miss: bool = false;
+        var i: int64 = 0;
+        while (i < self.Routes.Len()) {
+            let route: Route = self.Routes.Get(i as int32);
+            let pat_segs = route.Pattern.Split("/");
+            if (pat_segs.Len() == req_segs.Len()) {
+                let params: Map<string, string> = Map.New();
+                var matched: bool = true;
+                var j: int64 = 0;
+                while (j < pat_segs.Len()) {
+                    let ps: string = pat_segs.Get(j as int32);
+                    let rs: string = req_segs.Get(j as int32);
+                    if (ps.StartsWith(":")) {
+                        if (rs == "") { matched = false; break; }
+                        params.Set(ps.Substr(1, ps.Len() - 1), rs);
+                    } else if (ps == "*") {
+                        params.Set("splat", rs);
+                    } else if (ps != rs) {
+                        matched = false;
+                        break;
+                    }
+                    j += 1;
+                }
+                if (matched) {
+                    if (route.Method == m) {
+                        return new Match { Ok: true, Status: 200, Handler: route.Handler, Params: params };
+                    }
+                    method_miss = true;
+                }
+            }
+            i += 1;
+        }
+        if (method_miss) { return new Match { Ok: false, Status: 405, Handler: -1, Params: Map.New() }; }
+        return new Match { Ok: false, Status: 404, Handler: -1, Params: Map.New() };
+    }
+}
