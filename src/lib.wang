@@ -463,3 +463,61 @@ pub fn PostForm(url: string, params: Map<string, string>) -> FetchResult {
     headers.Set("Content-Type", "application/x-www-form-urlencoded");
     return Fetch("POST", url, headers, EncodeForm(params));
 }
+
+pub class FormFile {
+    field: string;
+    filename: string;
+    content_type: string;
+    content: string;
+}
+
+pub class Multipart {
+    Boundary: string;
+    ContentType: string;
+    Body: string;
+}
+
+fn HeaderToken(text: string) -> string {
+    return text.Replace("\"", "_").Replace("\r", "").Replace("\n", "");
+}
+
+// Deterministic multipart/form-data body. Fields are emitted in sorted key
+// order, then files in input order.
+pub fn EncodeMultipart(boundary: string, fields: Map<string, string>, files: List<FormFile>) -> Multipart {
+    var b: string = boundary;
+    if (b == "") { b = "----WangFormBoundary7MA4YWxkTrZu0gW"; }
+    var out: string = "";
+    let sorted: List<string> = SortedKeys(fields);
+    var i: int64 = 0;
+    while (i < sorted.Len()) {
+        let k: string = sorted.Get(i as int32);
+        out += "--" + b + "\r\n";
+        out += "Content-Disposition: form-data; name=\"" + HeaderToken(k) + "\"\r\n\r\n";
+        out += fields.Get(k) + "\r\n";
+        i += 1;
+    }
+    var f: int64 = 0;
+    while (f < files.Len()) {
+        let file: FormFile = files.Get(f as int32);
+        var ctype: string = file.content_type;
+        if (ctype == "") { ctype = "application/octet-stream"; }
+        out += "--" + b + "\r\n";
+        out += "Content-Disposition: form-data; name=\"" + HeaderToken(file.field) + "\"; filename=\"" + HeaderToken(file.filename) + "\"\r\n";
+        out += "Content-Type: " + ctype + "\r\n\r\n";
+        out += file.content + "\r\n";
+        f += 1;
+    }
+    out += "--" + b + "--\r\n";
+    return new Multipart { Boundary: b, ContentType: "multipart/form-data; boundary=" + b, Body: out };
+}
+
+pub fn PostMultipartWithBoundary(url: string, fields: Map<string, string>, files: List<FormFile>, boundary: string) -> FetchResult {
+    let mp: Multipart = EncodeMultipart(boundary, fields, files);
+    let headers: Map<string, string> = Map.New();
+    headers.Set("Content-Type", mp.ContentType);
+    return Fetch("POST", url, headers, mp.Body);
+}
+
+pub fn PostMultipart(url: string, fields: Map<string, string>, files: List<FormFile>) -> FetchResult {
+    return PostMultipartWithBoundary(url, fields, files, "");
+}

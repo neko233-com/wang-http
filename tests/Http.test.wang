@@ -218,3 +218,44 @@ fn post_form_encodes_and_sends_urlencoded_body() {
     Assert(wire.EndsWith("|" + encoded));
     AssertEq(done.Receive(), 1);
 }
+
+@Test
+fn multipart_encoding_is_deterministic_and_sanitizes_header_tokens() {
+    let fields: Map<string, string> = Map.New();
+    fields.Set("title", "王 测试");
+    fields.Set("note", "line1\r\nline2");
+    let files: List<http.FormFile> = List.New();
+    files.Push(new http.FormFile { field: "avatar", filename: "a\"b.png", content_type: "image/png", content: "PNGDATA" });
+    let mp = http.EncodeMultipart("BOUND", fields, files);
+    AssertEq(mp.Boundary, "BOUND");
+    AssertEq(mp.ContentType, "multipart/form-data; boundary=BOUND");
+    let expected = "--BOUND\r\nContent-Disposition: form-data; name=\"note\"\r\n\r\nline1\r\nline2\r\n" +
+        "--BOUND\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\n王 测试\r\n" +
+        "--BOUND\r\nContent-Disposition: form-data; name=\"avatar\"; filename=\"a_b.png\"\r\nContent-Type: image/png\r\n\r\nPNGDATA\r\n" +
+        "--BOUND--\r\n";
+    AssertEq(mp.Body, expected);
+    let emptyFiles: List<http.FormFile> = List.New();
+    let def = http.EncodeMultipart("", fields, emptyFiles);
+    AssertEq(def.Boundary, "----WangFormBoundary7MA4YWxkTrZu0gW");
+}
+
+@Test
+fn post_multipart_sends_real_loopback_request() {
+    let fields: Map<string, string> = Map.New();
+    fields.Set("name", "wang");
+    let files: List<http.FormFile> = List.New();
+    files.Push(new http.FormFile { field: "file", filename: "x.txt", content_type: "text/plain", content: "hello" });
+    let mp = http.EncodeMultipart("BOUND2", fields, files);
+    let addr: Channel<string> = Channel.Create(1);
+    let body: Channel<string> = Channel.Create(1);
+    let done: Channel<int> = Channel.Create(1);
+    wang func form_echo_server(addr, body, done);
+    let url: string = "http://" + addr.Receive() + "/upload";
+    let res = http.PostMultipartWithBoundary(url, fields, files, "BOUND2");
+    Assert(res.Ok && res.Status == 200);
+    let wire: string = body.Receive();
+    Assert(wire.StartsWith("POST /upload HTTP/1.1"));
+    Assert(wire.Contains("Content-Type: " + mp.ContentType));
+    Assert(wire.EndsWith("|" + mp.Body));
+    AssertEq(done.Receive(), 1);
+}
