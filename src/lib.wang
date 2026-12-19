@@ -1,4 +1,4 @@
-// wang-http — Offline HTTP request/response builders and segment router.
+// wang-http — HTTP/1.1 request/response builders, segment router, and plaintext Fetch client (HTTPS rejected).
 
 fn CRLF() -> string { return Crypto.HexDecode("0d0a"); }
 
@@ -175,4 +175,177 @@ pub class Router {
         if (method_miss) { return new Match { Ok: false, Status: 405, Handler: -1, Params: Map.New() }; }
         return new Match { Ok: false, Status: 404, Handler: -1, Params: Map.New() };
     }
+}
+
+// ---- Plain HTTP/1.1 client (http:// only; https is explicitly rejected) ----
+
+pub class FetchResult {
+    Ok: bool;
+    Status: int64;
+    Headers: Map<string, string>;
+    Body: string;
+    Error: string;
+}
+
+fn FindFrom(text: string, needle: string, start: int64) -> int64 {
+    if (start >= text.Len()) { return -1; }
+    let pos: int64 = text.Substr(start as int32, text.Len() - start as int32).IndexOf(needle);
+    if (pos < 0) { return -1; }
+    return pos + start;
+}
+
+fn HexVal(ch: string) -> int64 {
+    if (ch >= "0" && ch <= "9") { return Json.AsI64(Json.Parse(ch)); }
+    if (ch >= "a" && ch <= "f") { return 10 + Json.AsI64(Json.Parse("1" + ch)) - 1; }
+    return -1;
+}
+
+fn HexDigit(ch: string) -> int64 {
+    if (ch == "0") { return 0; }
+    if (ch == "1") { return 1; }
+    if (ch == "2") { return 2; }
+    if (ch == "3") { return 3; }
+    if (ch == "4") { return 4; }
+    if (ch == "5") { return 5; }
+    if (ch == "6") { return 6; }
+    if (ch == "7") { return 7; }
+    if (ch == "8") { return 8; }
+    if (ch == "9") { return 9; }
+    if (ch == "a" || ch == "A") { return 10; }
+    if (ch == "b" || ch == "B") { return 11; }
+    if (ch == "c" || ch == "C") { return 12; }
+    if (ch == "d" || ch == "D") { return 13; }
+    if (ch == "e" || ch == "E") { return 14; }
+    if (ch == "f" || ch == "F") { return 15; }
+    return -1;
+}
+
+fn ParseHexSize(text: string) -> int64 {
+    var value: int64 = 0;
+    var i: int64 = 0;
+    while (i < text.Len()) {
+        let d: int64 = HexDigit(text.Substr(i as int32, 1));
+        if (d < 0) { return -1; }
+        value = value * 16 + d;
+        i += 1;
+    }
+    return value;
+}
+
+fn DecodeChunked(body: string, out: Channel<string>) -> bool {
+    var pos: int64 = 0;
+    var decoded: string = "";
+    while (pos < body.Len()) {
+        let line_end: int64 = FindFrom(body, "\r\n", pos);
+        if (line_end < 0) { out.Send(""); return false; }
+        var size_line: string = body.Substr(pos as int32, (line_end - pos) as int32);
+        let semi: int64 = size_line.IndexOf(";");
+        if (semi >= 0) { size_line = size_line.Substr(0, semi as int32); }
+        let size: int64 = ParseHexSize(size_line);
+        if (size < 0) { out.Send(""); return false; }
+        if (size == 0) { out.Send(decoded); return true; }
+        let data_start: int64 = line_end + 2;
+        if (data_start + size > body.Len()) { out.Send(""); return false; }
+        decoded += body.Substr(data_start as int32, size as int32);
+        pos = data_start + size + 2;
+    }
+    out.Send(decoded);
+    return true;
+}
+
+pub fn ParseResponse(raw: string) -> FetchResult {
+    let cut: int64 = raw.IndexOf("\r\n\r\n");
+    if (cut < 0) {
+        return new FetchResult { Ok: false, Status: 0, Headers: Map.New(), Body: raw, Error: "malformed response" };
+    }
+    let head: string = raw.Substr(0, cut as int32);
+    var body: string = raw.Substr((cut + 4) as int32, (raw.Len() - cut - 4) as int32);
+    let lines = head.Split("\r\n");
+    if (lines.Len() == 0) {
+        return new FetchResult { Ok: false, Status: 0, Headers: Map.New(), Body: "", Error: "empty status line" };
+    }
+    let status_line: string = lines.Get(0);
+    let sp1: int64 = status_line.IndexOf(" ");
+    if (sp1 < 0 || status_line.Len() < sp1 + 4) {
+        return new FetchResult { Ok: false, Status: 0, Headers: Map.New(), Body: "", Error: "bad status line" };
+    }
+    let code: int64 = Json.AsI64(Json.Parse(status_line.Substr((sp1 + 1) as int32, 3)));
+    let headers: Map<string, string> = Map.New();
+    var i: int64 = 1;
+    while (i < lines.Len()) {
+        let line: string = lines.Get(i as int32);
+        let colon: int64 = line.IndexOf(":");
+        if (colon > 0) {
+            let name: string = line.Substr(0, colon as int32).ToLower();
+            var value: string = line.Substr((colon + 1) as int32, line.Len() - (colon + 1) as int32);
+            if (value.StartsWith(" ")) { value = value.Substr(1, value.Len() - 1); }
+            headers.Set(name, value);
+        }
+        i += 1;
+    }
+    if (headers.Has("transfer-encoding") && headers.Get("transfer-encoding").ToLower().Contains("chunked")) {
+        let box: Channel<string> = Channel.Create(1);
+        if (!DecodeChunked(body, box)) {
+            return new FetchResult { Ok: false, Status: code, Headers: headers, Body: "", Error: "bad chunked body" };
+        }
+        body = box.Receive();
+    }
+    return new FetchResult { Ok: code >= 200 && code < 300, Status: code, Headers: headers, Body: body, Error: "" };
+}
+
+pub fn Fetch(method: string, url: string, headers: Map<string, string>, body: string) -> FetchResult {
+    if (!url.StartsWith("http://")) {
+        return new FetchResult { Ok: false, Status: 0, Headers: Map.New(), Body: "", Error: "only http:// URLs are supported (https rejected)" };
+    }
+    var rest: string = url.Substr(7, url.Len() - 7);
+    let slash: int64 = rest.IndexOf("/");
+    var hostport: string = rest;
+    var target: string = "/";
+    if (slash >= 0) {
+        hostport = rest.Substr(0, slash as int32);
+        target = rest.Substr(slash as int32, rest.Len() - slash as int32);
+    }
+    if (hostport == "") {
+        return new FetchResult { Ok: false, Status: 0, Headers: Map.New(), Body: "", Error: "empty host" };
+    }
+    let h: int64 = Net.TcpConnect(hostport);
+    if (h <= 0) {
+        return new FetchResult { Ok: false, Status: 0, Headers: Map.New(), Body: "", Error: "connect failed: " + hostport };
+    }
+    Net.SetTimeout(h, 5000);
+    var req = NewRequest(method, target);
+    req.Body = body;
+    let keys = SortedKeys(headers);
+    var i: int64 = 0;
+    while (i < keys.Len()) {
+        let k: string = keys.Get(i as int32);
+        req = SetHeader(req, k, headers.Get(k));
+        i += 1;
+    }
+    if (!req.Headers.Has("Host")) { req = SetHeader(req, "Host", hostport); }
+    if (!req.Headers.Has("Connection")) { req = SetHeader(req, "Connection", "close"); }
+    let wire: string = RenderRequest(req);
+    if (Net.TcpSend(h, wire) != wire.AsBytes().Len()) {
+        Net.Close(h);
+        return new FetchResult { Ok: false, Status: 0, Headers: Map.New(), Body: "", Error: "short write" };
+    }
+    var raw: string = "";
+    while (raw.AsBytes().Len() < 4194304) {
+        let chunk: string = Net.TcpRecv(h, 4096);
+        if (chunk == "") { break; }
+        raw += chunk;
+    }
+    Net.Close(h);
+    return ParseResponse(raw);
+}
+
+pub fn Get(url: string) -> FetchResult {
+    let headers: Map<string, string> = Map.New();
+    return Fetch("GET", url, headers, "");
+}
+
+pub fn PostJson(url: string, body: string) -> FetchResult {
+    let headers: Map<string, string> = Map.New();
+    headers.Set("Content-Type", "application/json");
+    return Fetch("POST", url, headers, body);
 }

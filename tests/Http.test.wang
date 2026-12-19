@@ -57,3 +57,52 @@ fn distinguishes_404_and_405() {
     let empty_seg = r.Match("GET", "/items/");
     AssertEq(empty_seg.Status, 404);
 }
+
+fn http_test_server(addr: Channel<string>, response: Channel<string>, done: Channel<int>) {
+    let listener = Net.TcpListen("127.0.0.1:0");
+    addr.Send(Net.LocalAddr(listener));
+    let sock: int64 = Net.TcpAccept(listener);
+    Net.SetTimeout(sock, 5000);
+    var got: string = "";
+    while (got.IndexOf("\r\n\r\n") < 0) {
+        let chunk: string = Net.TcpRecv(sock, 4096);
+        if (chunk == "") { break; }
+        got += chunk;
+    }
+    response.Send(got);
+    Net.TcpSend(sock, "HTTP/1.1 200 OK\r\nX-Test: yes\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n");
+    Net.Close(sock);
+    done.Send(1);
+    Net.Close(listener);
+}
+
+@Test
+fn parses_chunked_and_bad_responses() {
+    let ok = http.ParseResponse("HTTP/1.1 200 OK\r\nX-A: 1\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n");
+    Assert(ok.Ok && ok.Status == 200 && ok.Body == "hello world");
+    AssertEq(ok.Headers.Get("x-a"), "1");
+    let bad_chunk = http.ParseResponse("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\nx\r\n");
+    Assert(!bad_chunk.Ok && bad_chunk.Error == "bad chunked body");
+    let bad = http.ParseResponse("garbage");
+    Assert(!bad.Ok && bad.Status == 0);
+}
+
+@Test
+fn fetch_uses_real_socket_and_sends_headers() {
+    let rejected = http.Fetch("GET", "https://example.com/", Map.New(), "");
+    Assert(!rejected.Ok && rejected.Error.Contains("https rejected"));
+    let addr: Channel<string> = Channel.Create(1);
+    let response: Channel<string> = Channel.Create(1);
+    let done: Channel<int> = Channel.Create(1);
+    wang func http_test_server(addr, response, done);
+    let url: string = "http://" + addr.Receive() + "/hello?x=1";
+    let res = http.PostJson(url, r#"{"a":1}"#);
+    Assert(res.Ok && res.Status == 200 && res.Body == "hello world");
+    AssertEq(res.Headers.Get("x-test"), "yes");
+    let request: string = response.Receive();
+    Assert(request.StartsWith("POST /hello?x=1 HTTP/1.1\r\n"));
+    Assert(request.Contains("Content-Type: application/json"));
+    Assert(request.Contains("Content-Length: 7"));
+    Assert(request.EndsWith(r#"{"a":1}"#));
+    AssertEq(done.Receive(), 1);
+}
