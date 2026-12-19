@@ -116,3 +116,48 @@ fn fetch_uses_real_socket_and_sends_headers() {
     Assert(request.EndsWith(r#"{"a":1}"#));
     AssertEq(done.Receive(), 1);
 }
+
+fn redirect_server(addr: Channel<string>, paths: Channel<string>, done: Channel<int>) {
+    let listener = Net.TcpListen("127.0.0.1:0");
+    addr.Send(Net.LocalAddr(listener));
+    var i: int64 = 0;
+    while (i < 2) {
+        let sock: int64 = Net.TcpAccept(listener);
+        Net.SetTimeout(sock, 5000);
+        var got: string = "";
+        while (got.IndexOf("\r\n\r\n") < 0) {
+            let chunk: string = Net.TcpRecv(sock, 4096);
+            if (chunk == "") { break; }
+            got += chunk;
+        }
+        let first: string = got.Split("\r\n").Get(0);
+        paths.Send(first);
+        if (i == 0) {
+            Net.TcpSend(sock, "HTTP/1.1 302 Found\r\nLocation: /final\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        } else {
+            Net.TcpSend(sock, "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\ndone");
+        }
+        Net.Close(sock);
+        i += 1;
+    }
+    Net.Close(listener);
+    done.Send(1);
+}
+
+@Test
+fn follows_relative_redirect_over_real_socket() {
+    let addr: Channel<string> = Channel.Create(1);
+    let paths: Channel<string> = Channel.Create(2);
+    let done: Channel<int> = Channel.Create(1);
+    wang func redirect_server(addr, paths, done);
+    let url: string = "http://" + addr.Receive() + "/start?x=1";
+    let res = http.FetchFollow("POST", url, Map.New(), "payload", 3);
+    Assert(res.Ok && res.Status == 200 && res.Body == "done");
+    let first: string = paths.Receive();
+    let second: string = paths.Receive();
+    Assert(first.StartsWith("POST /start?x=1 HTTP/1.1"));
+    Assert(second.StartsWith("GET /final HTTP/1.1"));
+    AssertEq(done.Receive(), 1);
+    let nofollow = http.FetchFollow("GET", "https://example.com/", Map.New(), "", 3);
+    Assert(!nofollow.Ok && nofollow.Error.Contains("https rejected"));
+}

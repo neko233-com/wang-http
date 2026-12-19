@@ -349,3 +349,61 @@ pub fn PostJson(url: string, body: string) -> FetchResult {
     headers.Set("Content-Type", "application/json");
     return Fetch("POST", url, headers, body);
 }
+
+fn ResolveLocation(base_url: string, location: string) -> string {
+    if (location.StartsWith("http://") || location.StartsWith("https://")) { return location; }
+    var origin: string = base_url;
+    var qpos: int64 = origin.IndexOf("?");
+    if (qpos >= 0) { origin = origin.Substr(0, qpos as int32); }
+    var slash: int64 = -1;
+    var i: int64 = 7;
+    while (i < origin.Len()) {
+        if (origin.Substr(i as int32, 1) == "/") { slash = i; break; }
+        i += 1;
+    }
+    if (location.StartsWith("/")) {
+        if (slash < 0) { return origin + location; }
+        return origin.Substr(0, slash as int32) + location;
+    }
+    if (slash < 0) { return origin + "/" + location; }
+    var last: int64 = -1;
+    i = slash;
+    while (i < origin.Len()) {
+        if (origin.Substr(i as int32, 1) == "/") { last = i; }
+        i += 1;
+    }
+    if (last < 0) { return origin + "/" + location; }
+    return origin.Substr(0, (last + 1) as int32) + location;
+}
+
+// Follows up to max_redirects 3xx responses with a Location header.
+// 301/302/303 switch the method to GET and drop the body; 307/308 preserve both.
+pub fn FetchFollow(method: string, url: string, headers: Map<string, string>, body: string, max_redirects: int64) -> FetchResult {
+    var current_method: string = method;
+    var current_url: string = url;
+    var current_body: string = body;
+    var current_headers: Map<string, string> = headers;
+    var hops: int64 = 0;
+    while (true) {
+        let res: FetchResult = Fetch(current_method, current_url, current_headers, current_body);
+        let redirect: bool = res.Status == 301 || res.Status == 302 || res.Status == 303 || res.Status == 307 || res.Status == 308;
+        if (!redirect) { return res; }
+        if (!res.Headers.Has("location")) {
+            return new FetchResult { Ok: false, Status: res.Status, Headers: res.Headers, Body: res.Body, Error: "redirect without location" };
+        }
+        if (hops >= max_redirects) {
+            return new FetchResult { Ok: false, Status: res.Status, Headers: res.Headers, Body: res.Body, Error: "too many redirects" };
+        }
+        let location: string = res.Headers.Get("location");
+        if (location == "") {
+            return new FetchResult { Ok: false, Status: res.Status, Headers: res.Headers, Body: res.Body, Error: "empty redirect location" };
+        }
+        current_url = ResolveLocation(current_url, location);
+        if (res.Status == 301 || res.Status == 302 || res.Status == 303) {
+            current_method = "GET";
+            current_body = "";
+        }
+        hops += 1;
+    }
+    return new FetchResult { Ok: false, Status: 0, Headers: Map.New(), Body: "", Error: "unreachable" };
+}
