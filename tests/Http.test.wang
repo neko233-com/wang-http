@@ -13,6 +13,16 @@ fn renders_request_with_sorted_headers_and_length() {
 }
 
 @Test
+fn content_length_counts_utf8_bytes() {
+    let r = http.NewRequest("POST", "/x");
+    r.Body = "中文";
+    Assert(http.RenderRequest(r).Contains("Content-Length: 6\r\n"));
+    let res = http.NewResponse(200, "OK");
+    res.Body = "é";
+    Assert(http.RenderResponse(res).Contains("Content-Length: 2\r\n"));
+}
+
+@Test
 fn renders_response() {
     var r = http.NewResponse(201, "Created");
     r = http.SetResponseHeader(r, "Content-Type", "text/plain");

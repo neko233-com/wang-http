@@ -54,7 +54,7 @@ pub fn RenderRequest(req: Request) -> string {
         }
         i += 1;
     }
-    if (req.Body != "") { out += "Content-Length: " + "{req.Body.Len()}" + CRLF(); }
+    if (req.Body != "") { out += "Content-Length: " + "{req.Body.AsBytes().Len()}" + CRLF(); }
     out += CRLF();
     out += req.Body;
     return out;
@@ -80,7 +80,7 @@ pub fn RenderResponse(res: Response) -> string {
         }
         i += 1;
     }
-    out += "Content-Length: " + "{res.Body.Len()}" + CRLF();
+    out += "Content-Length: " + "{res.Body.AsBytes().Len()}" + CRLF();
     out += CRLF();
     out += res.Body;
     return out;
