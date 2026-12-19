@@ -161,3 +161,60 @@ fn follows_relative_redirect_over_real_socket() {
     let nofollow = http.FetchFollow("GET", "https://example.com/", Map.New(), "", 3);
     Assert(!nofollow.Ok && nofollow.Error.Contains("https rejected"));
 }
+
+fn form_echo_server(addr: Channel<string>, body: Channel<string>, done: Channel<int>) {
+    let listener = Net.TcpListen("127.0.0.1:0");
+    addr.Send(Net.LocalAddr(listener));
+    let sock: int64 = Net.TcpAccept(listener);
+    Net.SetTimeout(sock, 5000);
+    var got: string = "";
+    while (got.IndexOf("\r\n\r\n") < 0) {
+        let chunk: string = Net.TcpRecv(sock, 4096);
+        if (chunk == "") { break; }
+        got += chunk;
+    }
+    let cut = got.IndexOf("\r\n\r\n");
+    let head = got.Substr(0, cut as int32);
+    var payload: string = got.Substr((cut + 4) as int32, got.Len() - cut - 4);
+    var cls: int64 = -1;
+    let lines = head.Split("\r\n");
+    var i = 1;
+    while (i < lines.Len()) {
+        let line = lines.Get(i as int32);
+        if (line.ToLower().StartsWith("content-length:")) {
+            cls = line.Substr(15, line.Len() - 15).Trim().ToI64();
+        }
+        i += 1;
+    }
+    while (cls > 0 && payload.Len() < cls) {
+        let chunk: string = Net.TcpRecv(sock, 4096);
+        if (chunk == "") { break; }
+        payload += chunk;
+    }
+    body.Send(head + "|" + payload);
+    Net.TcpSend(sock, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
+    Net.Close(sock);
+    Net.Close(listener);
+    done.Send(1);
+}
+
+@Test
+fn post_form_encodes_and_sends_urlencoded_body() {
+    let params: Map<string, string> = Map.New();
+    params.Set("name", "王 小明");
+    params.Set("q", "a&b=c");
+    let encoded = http.EncodeForm(params);
+    AssertEq(encoded, "name=%E7%8E%8B+%E5%B0%8F%E6%98%8E&q=a%26b%3Dc");
+    let addr: Channel<string> = Channel.Create(1);
+    let body: Channel<string> = Channel.Create(1);
+    let done: Channel<int> = Channel.Create(1);
+    wang func form_echo_server(addr, body, done);
+    let url: string = "http://" + addr.Receive() + "/submit";
+    let res = http.PostForm(url, params);
+    Assert(res.Ok && res.Status == 200 && res.Body == "ok");
+    let wire: string = body.Receive();
+    Assert(wire.StartsWith("POST /submit HTTP/1.1"));
+    Assert(wire.Contains("Content-Type: application/x-www-form-urlencoded"));
+    Assert(wire.EndsWith("|" + encoded));
+    AssertEq(done.Receive(), 1);
+}

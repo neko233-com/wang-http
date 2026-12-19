@@ -407,3 +407,59 @@ pub fn FetchFollow(method: string, url: string, headers: Map<string, string>, bo
     }
     return new FetchResult { Ok: false, Status: 0, Headers: Map.New(), Body: "", Error: "unreachable" };
 }
+
+fn FormEscape(text: string) -> string {
+    var out: string = "";
+    var i: int64 = 0;
+    while (i < text.Len()) {
+        let c: string = text.Substr(i as int32, 1);
+        let keep: bool = (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || (c >= "0" && c <= "9") || c == "-" || c == "_" || c == "." || c == "~";
+        if (keep) {
+            out += c;
+        } else if (c == " ") {
+            out += "+";
+        } else {
+            let hex: string = Crypto.HexEncode(c).ToUpper();
+            var j: int64 = 0;
+            while (j + 1 < hex.Len()) {
+                out += "%" + hex.Substr(j as int32, 2);
+                j += 2;
+            }
+        }
+        i += 1;
+    }
+    return out;
+}
+
+pub fn EncodeForm(params: Map<string, string>) -> string {
+    let keys = params.Keys();
+    let sorted: List<string> = List.New();
+    var i: int64 = 0;
+    while (i < keys.Len()) { sorted.Push(keys.Get(i as int32)); i += 1; }
+    var a: int64 = 1;
+    while (a < sorted.Len()) {
+        let cur: string = sorted.Get(a as int32);
+        var b: int64 = a - 1;
+        while (b >= 0 && sorted.Get(b as int32) > cur) {
+            sorted.Set((b + 1) as int32, sorted.Get(b as int32));
+            b -= 1;
+        }
+        sorted.Set((b + 1) as int32, cur);
+        a += 1;
+    }
+    var out: string = "";
+    i = 0;
+    while (i < sorted.Len()) {
+        let k: string = sorted.Get(i as int32);
+        if (i > 0) { out += "&"; }
+        out += FormEscape(k) + "=" + FormEscape(params.Get(k));
+        i += 1;
+    }
+    return out;
+}
+
+pub fn PostForm(url: string, params: Map<string, string>) -> FetchResult {
+    let headers: Map<string, string> = Map.New();
+    headers.Set("Content-Type", "application/x-www-form-urlencoded");
+    return Fetch("POST", url, headers, EncodeForm(params));
+}
