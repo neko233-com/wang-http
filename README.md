@@ -44,7 +44,7 @@ Use a numeric `status`, optional `headers` and exactly one payload key. Use `dat
 
 ## Client and verification
 
-`FetchFollow` follows a bounded number of 301, 302, 303, 307 and 308 redirects. The client only supports plaintext HTTP. Use a reverse proxy for HTTPS termination. `SetHeader` and `SetResponseHeader` update the input and return a copy with independent headers. Retain the returned value for chaining.
+`FetchFollow` follows a bounded number of same-origin 301, 302, 303, 307 and 308 redirects only. Cross-origin redirects are rejected before a second connection to prevent forwarding credentials or request bodies. The client only supports plaintext HTTP. Use a reverse proxy for HTTPS termination. `SetHeader` and `SetResponseHeader` replace names case-insensitively, update the input and return a copy with independent headers. Retain the returned value for chaining.
 
 ```sh
 wang check .
@@ -60,3 +60,7 @@ The last command uses an ephemeral loopback listener and a project-local scratch
 `ParseResponse` and `Fetch` accept one HTTP/1.0 or HTTP/1.1 text response, up to 4 MiB total and 64 KiB of headers. Malformed status/header fields, invalid or conflicting `Content-Length`, transfer encodings other than a single `chunked`, simultaneous length/chunk framing, incomplete chunks, missing zero-chunk/trailer terminators and bytes after the final chunk are rejected. Equal repeated lengths are allowed; valid trailers are checked but not returned. Sizes count UTF-8 bytes, not characters. A rejected response has empty `Body`, `Ok=false` and an error code. HEAD fetches and bodyless statuses require no payload. HTTP interim responses, upgrades, binary body streaming, TLS, and indefinite connection reuse are not implemented. This text transport has not been validated for UTF-8 scalars split across separate socket reads.
 
 [Generated bilingual API reference](docs/API.html) covers all 28 public functions and methods of the main module. Regenerate from source with `wang run tools/GenerateApi.wang` in the repository root.
+
+### Outbound framing and redirect policy
+
+`RenderRequest` and `RenderResponse` return an empty string for invalid method/target/status/reason, invalid or duplicate header names, CR/LF injection or unsupported transfer framing. The library computes Content-Length; POST/PUT/PATCH with no body emits zero. Bodyless status responses cannot contain payload. `Fetch` validates the URI and headers before socket connection, defaults to port 80, builds query-only targets correctly, and rejects Host mismatches, Upgrade, Expect, proxy connection/authorization or non-close Connection headers. URL targets are ASCII URI references with percent escapes; use encoded values. The redirect resolver uses the Wang URI module, accepts only the same HTTP host/port, strips fragments, retains HEAD and drops body-specific headers when switching to GET. This does not authorize arbitrary initial endpoints; applications must restrict user-controlled destination URLs themselves.

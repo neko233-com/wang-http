@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Reject outbound injection and ambiguous headers before connection, only follow same-origin redirects to protect credentials and request payloads, and reject payload on bodyless responses.
+- 拒绝出站注入及歧义报文头；只跟随同源重定向，避免泄漏凭证或正文。无正文状态禁止载荷。
+
 - Strict bounded HTTP response framing with byte-based chunk decoding, header validation and explicit errors; malformed or truncated responses no longer succeed.
 - Strict framing: 有界 HTTP 响应解析、按字节解码分块、头部校验与明确错误；不再把截断响应误判为成功。
 - Bilingual HTML API reference generated from the main module. 主模块自动生成双语 API 文档。

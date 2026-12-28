@@ -311,3 +311,71 @@ fn RefusesTruncatedLoopbackResponse() {
     Assert(!result.Ok && result.Status == 200 && result.Error == "content-length mismatch" && result.Body == "");
     Assert(!http.ParseResponse("HTTP/1.1 200 OK\r\nK: a\r\n\r\n").Ok);
 }
+
+@Test
+fn RejectsOutboundHeaderAndTargetInjection() {
+    var request = http.NewRequest("GET", "/good");
+    request.Headers.Set("X-Test", "ok\r\nX-Injected: yes");
+    AssertEq(http.RenderRequest(request), "");
+    request = http.NewRequest("GET\r\nX: y", "/good");
+    AssertEq(http.RenderRequest(request), "");
+    request = http.NewRequest("GET", "/good\r\nX: y");
+    AssertEq(http.RenderRequest(request), "");
+    request = http.NewRequest("POST", "/good");
+    request.Headers.Set("Transfer-Encoding", "chunked");
+    AssertEq(http.RenderRequest(request), "");
+    var response = http.NewResponse(200, "OK\r\nX-Injected: yes");
+    AssertEq(http.RenderResponse(response), "");
+    response = http.NewResponse(200, "OK");
+    response.Headers.Set("Bad name", "x");
+    AssertEq(http.RenderResponse(response), "");
+    var headers: Map<string, string> = Map.New();
+    headers.Set("Connection", "upgrade");
+    AssertEq(http.Fetch("GET", "http://127.0.0.1:1/", headers, "").Error, "invalid request headers");
+}
+
+@Test
+fn CaseInsensitiveHeaderSetter() {
+    var request = http.NewRequest("POST", "/good");
+    request = http.SetHeader(request, "X-Trace", "one");
+    request = http.SetHeader(request, "x-trace", "two");
+    AssertEq(request.Headers.Len(), 1);
+    Assert(http.RenderRequest(request).Contains("x-trace: two\r\n"));
+    var response = http.NewResponse(200, "OK");
+    response = http.SetResponseHeader(response, "X-Trace", "one");
+    response = http.SetResponseHeader(response, "x-trace", "two");
+    AssertEq(response.Headers.Len(), 1);
+}
+
+fn CrossOriginServer(address: Channel<string>, complete: Channel<int>) {
+    var listener = Net.TcpListen("127.0.0.1:0");
+    address.Send(Net.LocalAddr(listener));
+    var socket = Net.TcpAccept(listener);
+    Net.SetTimeout(socket, 2000);
+    Net.TcpRecv(socket, 4096);
+    Net.TcpSend(socket, "HTTP/1.1 307 Temporary Redirect\r\nLocation: //127.0.0.1:1/private\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    Net.Close(socket);
+    Net.Close(listener);
+    complete.Send(1);
+}
+
+@Test
+fn RefusesCrossOriginRedirectWithoutSecondConnection() {
+    var address: Channel<string> = Channel.Create(1);
+    var complete: Channel<int> = Channel.Create(1);
+    var headers: Map<string, string> = Map.New();
+    headers.Set("Authorization", "Bearer synthetic-test");
+    wang func CrossOriginServer(address, complete);
+    var result = http.FetchFollow("POST", "http://" + address.Receive() + "/", headers, "fixture", 2);
+    AssertEq(complete.Receive(), 1);
+    Assert(!result.Ok && result.Status == 307 && result.Error == "invalid or cross-origin redirect");
+    AssertEq(headers.Get("Authorization"), "Bearer synthetic-test");
+}
+
+@Test
+fn BodylessResponsesRefusePayload() {
+    var response = http.NewResponse(204, "No Content");
+    AssertEq(http.RenderResponse(response), "HTTP/1.1 204 No Content\r\n\r\n");
+    response.Body = "bad";
+    AssertEq(http.RenderResponse(response), "");
+}

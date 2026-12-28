@@ -44,7 +44,7 @@ fn main() {
 
 ## 客户端和验证
 
-`FetchFollow` 跟随 301、302、303、307、308 并限制重定向次数。客户端仅支持明文 HTTP。生产 HTTPS 请在反向代理终止 TLS。`SetHeader` 和 `SetResponseHeader` 会更新传入对象并返回一份头部独立的副本，链式写法应保留返回值。
+`FetchFollow` 仅跟随同源 301、302、303、307、308 并限制重定向次数；跨源重定向会在第二次连接之前拒绝，防止转发凭证或请求正文。客户端仅支持明文 HTTP。生产 HTTPS 请在反向代理终止 TLS。`SetHeader` 和 `SetResponseHeader` 不区分大小写替换名称，会更新传入对象并返回一份头部独立的副本，链式写法应保留返回值。
 
 ```sh
 wang check .
@@ -60,3 +60,7 @@ wang run --service tests/Service.wang
 `ParseResponse`、`Fetch` 接受单条 HTTP/1.0 或 HTTP/1.1 文本响应，总计最大 4 MiB、头部最大 64 KiB。拒绝无效状态行和响应头、非法或冲突 Content-Length、不支持的传输编码、长度和 chunked 同时存在、不完整分块、缺少零分块与结束行，以及结束分块之后的多余字节。相同的重复长度允许；合法 trailer 只校验，不返回。长度按 UTF-8 字节计算，不按字符数。拒绝时正文为空，`Ok=false` 并返回固定错误信息。HEAD 及无正文状态必须无载荷。尚未实现中间响应、协议升级、二进制正文流式读取、TLS、长期复用连接；未验证 UTF-8 字符被多个 socket 读取分开的场景。
 
 [自动生成双语 API 文档](docs/API.html) 覆盖主模块 28 个公开函数与方法。在仓库根目录运行 `wang run tools/GenerateApi.wang` 即可重新生成。
+
+### 出站报文与重定向约定
+
+`RenderRequest`、`RenderResponse` 收到非法方法、目标、状态、原因、响应头、重复报文头、CR/LF 注入或不支持的传输编码时返回空串。库自行计算 Content-Length；POST/PUT/PATCH 空正文明确写零长度。无正文状态不得携带载荷。`Fetch` 在连接前校验 URI 和报文头，缺省端口为 80，支持仅含查询的目标；拒绝 Host 不匹配、Upgrade、Expect、代理连接或代理授权以及非 close 的 Connection。目标使用 ASCII URI（非 ASCII 值需百分号编码）。重定向使用 Wang URI 模块解析，仅允许相同 HTTP 主机与端口、去除 fragment、保留 HEAD，转 GET 时去除正文相关头部。应用仍须自行限制用户可控的初始目标地址。

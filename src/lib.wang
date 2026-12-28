@@ -2,6 +2,75 @@
 import "Server.wang" as transport;
 import binary;
 import utf8;
+import uri;
+
+fn ReplaceHeader(headers: Map<string, string>, name: string, value: string) {
+    var keys = headers.Keys();
+    var canonical = name.ToLower();
+    for i in 0..keys.Len() {
+        var key = keys.Get(i);
+        if (key.ToLower() == canonical) { headers.Remove(key); }
+    }
+    headers.Set(name, value);
+}
+
+fn HeaderMapValid(headers: Map<string, string>) -> bool {
+    var seen: Map<string, bool> = Map.New();
+    var keys = headers.Keys();
+    for i in 0..keys.Len() {
+        var key = keys.Get(i);
+        var normalized = key.ToLower();
+        if (!IsHeaderName(key) || seen.Has(normalized) || !ValidFieldValue(headers.Get(key)) || normalized == "transfer-encoding" || normalized == "trailer") { return false; }
+        seen.Set(normalized, true);
+    }
+    return true;
+}
+
+fn OriginTargetValid(target: string) -> bool {
+    if (!target.StartsWith("/")) { return false; }
+    var parsed = uri.parse(target);
+    return parsed.ok && parsed.scheme == "" && parsed.host == "" && !parsed.has_fragment;
+}
+
+fn AddressPort(address: uri.Address) -> int64 {
+    if (address.port == "") { return 80; }
+    return DecimalSize(address.port, 65535);
+}
+
+fn SameOrigin(first: uri.Address, second: uri.Address) -> bool {
+    return first.ok && second.ok && first.scheme.ToLower() == "http" && second.scheme.ToLower() == "http" && first.host != "" && first.host.ToLower() == second.host.ToLower() && AddressPort(first) == AddressPort(second) && AddressPort(first) > 0;
+}
+
+fn HostHeader(address: uri.Address) -> string {
+    if (address.port == "") { return address.host; }
+    return address.host + ":" + ToString(AddressPort(address));
+}
+
+fn RequestTarget(address: uri.Address) -> string {
+    var path = address.path;
+    if (path == "") { path = "/"; }
+    if (address.has_query) { path += "?" + address.query; }
+    return path;
+}
+
+fn FetchHeadersValid(headers: Map<string, string>, address: uri.Address) -> bool {
+    if (!HeaderMapValid(headers)) { return false; }
+    var keys = headers.Keys();
+    for i in 0..keys.Len() {
+        var key = keys.Get(i);
+        var name = key.ToLower();
+        var value = headers.Get(key);
+        if (name == "connection" && value.Trim().ToLower() != "close") { return false; }
+        if (name == "upgrade" || name == "proxy-connection" || name == "expect" || name == "proxy-authorization") { return false; }
+        if (name == "host") {
+            var host = uri.parse("http://" + value);
+            if (!SameOrigin(host, address) || host.path != "" || host.has_query || host.has_fragment) { return false; }
+        }
+    }
+    return true;
+}
+
+
 
 fn CRLF() -> string { return Crypto.HexDecode("0d0a"); }
 
@@ -22,7 +91,7 @@ pub class Request {
     Body: string;
 
     fn update_header(name: string, value: string) -> Request {
-        self.Headers.Set(name, value);
+        ReplaceHeader(self.Headers, name, value);
         return new Request { Method: self.Method, Target: self.Target, Headers: CopyHeaders(self.Headers), Body: self.Body };
     }
 }
@@ -34,7 +103,7 @@ pub class Response {
     Body: string;
 
     fn update_header(name: string, value: string) -> Response {
-        self.Headers.Set(name, value);
+        ReplaceHeader(self.Headers, name, value);
         return new Response { Status: self.Status, Reason: self.Reason, Headers: CopyHeaders(self.Headers), Body: self.Body };
     }
 }
@@ -67,8 +136,9 @@ fn SortedKeys(m: Map<string, string>) -> List<string> {
     return keys;
 }
 
-// @api Render HTTP/1.1 request text with UTF-8 length. | 生成 HTTP/1.1 请求文本并按 UTF-8 字节计长。
+// @api Render validated HTTP/1.1 text with UTF-8 byte length, or empty on error. | 校验并生成 HTTP/1.1 文本及 UTF-8 字节长度，非法返回空串。
 pub fn RenderRequest(req: Request) -> string {
+    if (!IsHeaderName(req.Method) || !OriginTargetValid(req.Target) || !HeaderMapValid(req.Headers)) { return ""; }
     var out: string = req.Method + " " + req.Target + " HTTP/1.1" + CRLF();
     let keys = SortedKeys(req.Headers);
     var i: int64 = 0;
@@ -79,7 +149,7 @@ pub fn RenderRequest(req: Request) -> string {
         }
         i += 1;
     }
-    if (req.Body != "") { out += "Content-Length: " + "{req.Body.AsBytes().Len()}" + CRLF(); }
+    if (req.Body != "" || req.Method.ToUpper() == "POST" || req.Method.ToUpper() == "PUT" || req.Method.ToUpper() == "PATCH") { out += "Content-Length: " + "{req.Body.AsBytes().Len()}" + CRLF(); }
     out += CRLF();
     out += req.Body;
     return out;
@@ -95,8 +165,11 @@ pub fn SetResponseHeader(res: Response, name: string, value: string) -> Response
     return res.update_header(name, value);
 }
 
-// @api Render HTTP/1.1 response text. | 生成 HTTP/1.1 响应文本。
+// @api Render validated HTTP/1.1 response text or empty on error. | 校验并生成 HTTP/1.1 响应文本，非法返回空串。
 pub fn RenderResponse(res: Response) -> string {
+    if (res.Status < 100 || res.Status > 599 || !ValidFieldValue(res.Reason) || !HeaderMapValid(res.Headers)) { return ""; }
+    var bodyless = res.Status < 200 || res.Status == 204 || res.Status == 304;
+    if (bodyless && res.Body != "") { return ""; }
     var out: string = "HTTP/1.1 " + "{res.Status}" + " " + res.Reason + CRLF();
     let keys = SortedKeys(res.Headers);
     var i: int64 = 0;
@@ -107,7 +180,7 @@ pub fn RenderResponse(res: Response) -> string {
         }
         i += 1;
     }
-    out += "Content-Length: " + "{res.Body.AsBytes().Len()}" + CRLF();
+    if (!bodyless) { out += "Content-Length: " + "{res.Body.AsBytes().Len()}" + CRLF(); }
     out += CRLF();
     out += res.Body;
     return out;
@@ -404,40 +477,27 @@ pub fn ParseResponse(raw: string) -> FetchResult {
 
 // @api Perform one plaintext HTTP request, with bounded response parsing. | 执行一次明文 HTTP 请求并限制响应解析大小。
 pub fn Fetch(method: string, url: string, headers: Map<string, string>, body: string) -> FetchResult {
-    if (!url.StartsWith("http://")) {
-        return new FetchResult { Ok: false, Status: 0, Headers: Map.New(), Body: "", Error: "only http:// URLs are supported (https rejected)" };
+    var address = uri.parse(url);
+    if (!address.ok || address.scheme.ToLower() != "http") {
+        return BadResponse(0, Map.New(), "only http:// URLs are supported (https rejected)");
     }
-    var rest: string = url.Substr(7, url.Len() - 7);
-    let slash: int64 = rest.IndexOf("/");
-    var hostport: string = rest;
-    var target: string = "/";
-    if (slash >= 0) {
-        hostport = rest.Substr(0, slash as int32);
-        target = rest.Substr(slash as int32, rest.Len() - slash as int32);
-    }
-    if (hostport == "") {
-        return new FetchResult { Ok: false, Status: 0, Headers: Map.New(), Body: "", Error: "empty host" };
-    }
-    let h: int64 = Net.TcpConnect(hostport);
-    if (h <= 0) {
-        return new FetchResult { Ok: false, Status: 0, Headers: Map.New(), Body: "", Error: "connect failed: " + hostport };
-    }
-    Net.SetTimeout(h, 5000);
-    var req = NewRequest(method, target);
+    var port = AddressPort(address);
+    if (address.host == "" || port <= 0 || address.has_fragment) { return BadResponse(0, Map.New(), "invalid endpoint"); }
+    if (!FetchHeadersValid(headers, address)) { return BadResponse(0, Map.New(), "invalid request headers"); }
+    var req = NewRequest(method, RequestTarget(address));
+    req.Headers = CopyHeaders(headers);
     req.Body = body;
-    let keys = SortedKeys(headers);
-    var i: int64 = 0;
-    while (i < keys.Len()) {
-        let k: string = keys.Get(i as int32);
-        req = SetHeader(req, k, headers.Get(k));
-        i += 1;
-    }
-    if (!req.Headers.Has("Host")) { req = SetHeader(req, "Host", hostport); }
-    if (!req.Headers.Has("Connection")) { req = SetHeader(req, "Connection", "close"); }
-    let wire: string = RenderRequest(req);
+    ReplaceHeader(req.Headers, "Host", HostHeader(address));
+    ReplaceHeader(req.Headers, "Connection", "close");
+    var wire = RenderRequest(req);
+    if (wire == "") { return BadResponse(0, Map.New(), "invalid request"); }
+    var hostport = address.host + ":" + ToString(port);
+    var h: int64 = Net.TcpConnect(hostport);
+    if (h <= 0) { return BadResponse(0, Map.New(), "connect failed: " + hostport); }
+    Net.SetTimeout(h, 5000);
     if (Net.TcpSend(h, wire) != wire.AsBytes().Len()) {
         Net.Close(h);
-        return new FetchResult { Ok: false, Status: 0, Headers: Map.New(), Body: "", Error: "short write" };
+        return BadResponse(0, Map.New(), "short write");
     }
     var raw: string = "";
     var received: int64 = 0;
@@ -465,35 +525,17 @@ pub fn PostJson(url: string, body: string) -> FetchResult {
     return Fetch("POST", url, headers, body);
 }
 
-fn ResolveLocation(base_url: string, location: string) -> string {
-    if (location.StartsWith("http://") || location.StartsWith("https://")) { return location; }
-    var origin: string = base_url;
-    var qpos: int64 = origin.IndexOf("?");
-    if (qpos >= 0) { origin = origin.Substr(0, qpos as int32); }
-    var slash: int64 = -1;
-    var i: int64 = 7;
-    while (i < origin.Len()) {
-        if (origin.Substr(i as int32, 1) == "/") { slash = i; break; }
-        i += 1;
-    }
-    if (location.StartsWith("/")) {
-        if (slash < 0) { return origin + location; }
-        return origin.Substr(0, slash as int32) + location;
-    }
-    if (slash < 0) { return origin + "/" + location; }
-    var last: int64 = -1;
-    i = slash;
-    while (i < origin.Len()) {
-        if (origin.Substr(i as int32, 1) == "/") { last = i; }
-        i += 1;
-    }
-    if (last < 0) { return origin + "/" + location; }
-    return origin.Substr(0, (last + 1) as int32) + location;
+fn ResolveLocation(base: string, location: string) -> string {
+    var from = uri.parse(base);
+    var dest = uri.resolve(base, location);
+    if (!SameOrigin(from, dest)) { return ""; }
+    dest.has_fragment = false;
+    return dest.text();
 }
 
 // Follows up to max_redirects 3xx responses with a Location header.
 // 301/302/303 switch the method to GET and drop the body; 307/308 preserve both.
-// @api Follow bounded HTTP redirects; 301, 302 and 303 switch to GET. | 限次跟随 HTTP 重定向；301、302、303 转 GET。
+// @api Follow bounded same-origin redirects; preserve HEAD and refuse other origins. | 限次跟随同源重定向，保留 HEAD 并拒绝跨源。
 pub fn FetchFollow(method: string, url: string, headers: Map<string, string>, body: string, max_redirects: int64) -> FetchResult {
     var current_method: string = method;
     var current_url: string = url;
@@ -503,7 +545,7 @@ pub fn FetchFollow(method: string, url: string, headers: Map<string, string>, bo
     while (true) {
         let res: FetchResult = Fetch(current_method, current_url, current_headers, current_body);
         let redirect: bool = res.Status == 301 || res.Status == 302 || res.Status == 303 || res.Status == 307 || res.Status == 308;
-        if (!redirect) { return res; }
+        if (!redirect || res.Error != "") { return res; }
         if (!res.Headers.Has("location")) {
             return new FetchResult { Ok: false, Status: res.Status, Headers: res.Headers, Body: res.Body, Error: "redirect without location" };
         }
@@ -514,10 +556,20 @@ pub fn FetchFollow(method: string, url: string, headers: Map<string, string>, bo
         if (location == "") {
             return new FetchResult { Ok: false, Status: res.Status, Headers: res.Headers, Body: res.Body, Error: "empty redirect location" };
         }
-        current_url = ResolveLocation(current_url, location);
+        var resolved = ResolveLocation(current_url, location);
+        if (resolved == "") { return BadResponse(res.Status, res.Headers, "invalid or cross-origin redirect"); }
+        current_url = resolved;
         if (res.Status == 301 || res.Status == 302 || res.Status == 303) {
-            current_method = "GET";
+            if (current_method.ToUpper() != "HEAD") { current_method = "GET"; }
             current_body = "";
+            var retained = CopyHeaders(current_headers);
+            var keys = retained.Keys();
+            for i in 0..keys.Len() {
+                var key = keys.Get(i);
+                var name = key.ToLower();
+                if (name == "content-length" || name == "content-type" || name == "content-encoding" || name == "content-md5" || name == "digest") { retained.Remove(key); }
+            }
+            current_headers = retained;
         }
         hops += 1;
     }
