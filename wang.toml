@@ -1,8 +1,8 @@
 [package]
 name = "wang-http"
-version = "0.1.0"
+version = "0.2.0"
 entry = "src/lib.wang"
-description = "HTTP request/response builders, segment router and offline request descriptors"
+description = "HTTP client, server streaming, content negotiation and segment routing"
 authors = ["Neko"]
 
 [dependencies]

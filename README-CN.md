@@ -2,9 +2,55 @@
 
 [English](README.md) | 简体中文
 
-离线 HTTP/1.1 请求与响应构造器，带确定性头部、段路由（`:param`、`*`）和目标查询串解析。
+用 Wang 编写的 HTTP/1.1 库。客户端提供请求和响应构造器、段路由、明文 HTTP、表单和重定向，服务端通过 Wang 语言原语监听、收发 JSON、接收 multipart 上传和流式发送文件。库没有 FFI 声明和 Node.js 依赖。
 
-- `FetchFollow`：最多跟随 N 次重定向（301/302/303 -> GET，307/308 保持 method/body），解析绝对/根相对/路径相对 Location；已做回环测试。
-- 2026-12-19：扩展 API 面，VM/native 回归通过。
+## 服务端
 
-Multipart form-data：确定性 `EncodeMultipart(boundary, fields, files)` 与 `PostMultipart` / `PostMultipartWithBoundary`（字段排序、头部 token 净化、真实回环测试）。
+需要带 `wang run --service` 的 [Wang](https://github.com/neko233-com/wang-mig) 解释器。Wang 1.0.7 正式包没有这些服务原语。普通 VM 和原生测试覆盖 HTTP 协商及客户端，新的服务 I/O 只在显式启用服务能力的 VM 中运行。仅对可信的源代码启用服务模式。
+
+```toml
+[dependencies]
+httpx = { git = "https://github.com/neko233-com/wang-http", tag = "v0.2.0" }
+```
+
+在包根目录运行 `wang get --update`。把以下源码保存为 `Main.wang`，执行 `wang run --service Main.wang`。
+
+```wang
+import httpx;
+
+fn main() {
+    let port = httpx.Listen("127.0.0.1:6882");
+    AssertEq(Json.Type(port), "int");
+    while (true) {
+        let req = httpx.Accept(500);
+        if (Json.Type(req) == "object") {
+            let reply = Json.Parse(r#"{"status":200,"data":{"ok":true},"gzip":true}"#);
+            httpx.Reply(req, reply);
+        }
+    }
+}
+```
+
+| 入口 | 约定 |
+| --- | --- |
+| `Listen(address)` / `Accept(timeoutMs)` | 监听成功返回实际端口。等待时间单位为毫秒，超时返回 JSON null。每个进程有一个当前监听器。 |
+| `Header(req,name)` / `MatchRoute(req,pattern)` | 会话请求包含 rid、method、path、query、peer、headers、length。请求头查找不区分大小写。路径模式支持 `:id`、单段 `*`，命中返回参数对象，未命中返回 null。按 method 分派由应用控制。 |
+| `ReadJson(req,limit)` | 限制字节数，最大 16 MiB。空正文返回空对象，超过限制、格式错误或 JSON null 返回 null。 |
+| `Multipart(req,dir,maxFiles,maxBytes)` | 先鉴权，检查总 Content-Length，创建请求专属空目录。按文件顺序写入编号文件，maxBytes 限制每个文件。返回 fields 和 files 数组（name、field、path、bytes）。客户端文件名仅作元数据。应用负责成功后的发布或清理及删除空目录。 |
+| `Static(req,root)` | 返回静态响应描述。根目录只放公开网页资源。支持 GET/HEAD，`/` 对应 index.html。拒绝隐藏段、路径逃逸、编码分隔符、链接跳转和非前端格式。 |
+| `PrepareReply(req,res)` / `Reply(req,res)` | 前者离线准备响应，后者实际发送。每个请求只能读取一次正文并回复一次。发送成功返回 JSON true，失效的 rid 返回 null。 |
+
+响应描述需要 `status`，可附带 `headers`。用 `data` 保存 JSON 载荷，`text` 保存文本，`file` 保存应用已授权的文件路径。三者只指定一种。禁止把用户输入作为响应描述或文件路径。传入完整的 `etag` 时支持 If-None-Match 与 If-Range。文件默认单段 Range 流式发送，返回 206 或 416。显式设置 `gzip: true` 才协商压缩，分段响应不压缩。
+
+## 客户端和验证
+
+`FetchFollow` 跟随 301、302、303、307、308 并限制重定向次数。客户端仅支持明文 HTTP。生产 HTTPS 请在反向代理终止 TLS。`SetHeader` 和 `SetResponseHeader` 会更新传入对象并返回一份头部独立的副本，链式写法应保留返回值。
+
+```sh
+wang check .
+wang test tests
+wang test --native tests
+wang run --service tests/Service.wang
+```
+
+最后一条使用随机回环端口和项目 build 目录，覆盖静态 GET、ETag、分段、越界、gzip、JSON、文件上传及重复回复拒绝。

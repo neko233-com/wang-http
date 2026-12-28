@@ -1,12 +1,28 @@
-// wang-http — HTTP/1.1 request/response builders, segment router, and plaintext Fetch client (HTTPS rejected).
+// HTTP/1.1 client, routing and streaming service helpers.
+import "Server.wang" as transport;
 
 fn CRLF() -> string { return Crypto.HexDecode("0d0a"); }
+
+fn CopyHeaders(headers: Map<string, string>) -> Map<string, string> {
+    let result: Map<string, string> = Map.New();
+    let names = headers.Keys();
+    for i in 0..names.Len() {
+        let key = names.Get(i);
+        result.Set(key, headers.Get(key));
+    }
+    return result;
+}
 
 pub class Request {
     Method: string;
     Target: string;
     Headers: Map<string, string>;
     Body: string;
+
+    fn update_header(name: string, value: string) -> Request {
+        self.Headers.Set(name, value);
+        return new Request { Method: self.Method, Target: self.Target, Headers: CopyHeaders(self.Headers), Body: self.Body };
+    }
 }
 
 pub class Response {
@@ -14,6 +30,11 @@ pub class Response {
     Reason: string;
     Headers: Map<string, string>;
     Body: string;
+
+    fn update_header(name: string, value: string) -> Response {
+        self.Headers.Set(name, value);
+        return new Response { Status: self.Status, Reason: self.Reason, Headers: CopyHeaders(self.Headers), Body: self.Body };
+    }
 }
 
 pub fn NewRequest(method: string, target: string) -> Request {
@@ -21,8 +42,7 @@ pub fn NewRequest(method: string, target: string) -> Request {
 }
 
 pub fn SetHeader(req: Request, name: string, value: string) -> Request {
-    req.Headers.Set(name, value);
-    return req;
+    return req.update_header(name, value);
 }
 
 fn SortedKeys(m: Map<string, string>) -> List<string> {
@@ -65,8 +85,7 @@ pub fn NewResponse(status: int64, reason: string) -> Response {
 }
 
 pub fn SetResponseHeader(res: Response, name: string, value: string) -> Response {
-    res.Headers.Set(name, value);
-    return res;
+    return res.update_header(name, value);
 }
 
 pub fn RenderResponse(res: Response) -> string {
@@ -521,3 +540,16 @@ pub fn PostMultipartWithBoundary(url: string, fields: Map<string, string>, files
 pub fn PostMultipart(url: string, fields: Map<string, string>, files: List<FormFile>) -> FetchResult {
     return PostMultipartWithBoundary(url, fields, files, "");
 }
+
+// Server API: keep transport policy independent of the existing client builders.
+pub fn Listen(address: string) -> json { return transport.Listen(address); }
+pub fn Accept(timeoutMs: int64) -> json { return transport.Accept(timeoutMs); }
+pub fn Header(req: json, name: string) -> string { return transport.Header(req, name); }
+pub fn MatchRoute(req: json, pattern: string) -> json { return transport.MatchRoute(req, pattern); }
+pub fn ReadJson(req: json, limit: int64) -> json { return transport.ReadJson(req, limit); }
+pub fn Multipart(req: json, dir: string, maxFiles: int64, maxBytes: int64) -> json {
+    return transport.Multipart(req, dir, maxFiles, maxBytes);
+}
+pub fn PrepareReply(req: json, res: json) -> json { return transport.PrepareReply(req, res); }
+pub fn Reply(req: json, res: json) -> json { return transport.Reply(req, res); }
+pub fn Static(req: json, root: string) -> json { return transport.Static(req, root); }
