@@ -54,3 +54,9 @@ wang run --service tests/Service.wang
 ```
 
 The last command uses an ephemeral loopback listener and a project-local scratch directory. It checks static GET, ETag, byte ranges, rejection paths, gzip, JSON, upload and duplicate replies.
+
+### Bounded response framing
+
+`ParseResponse` and `Fetch` accept one HTTP/1.0 or HTTP/1.1 text response, up to 4 MiB total and 64 KiB of headers. Malformed status/header fields, invalid or conflicting `Content-Length`, transfer encodings other than a single `chunked`, simultaneous length/chunk framing, incomplete chunks, missing zero-chunk/trailer terminators and bytes after the final chunk are rejected. Equal repeated lengths are allowed; valid trailers are checked but not returned. Sizes count UTF-8 bytes, not characters. A rejected response has empty `Body`, `Ok=false` and an error code. HEAD fetches and bodyless statuses require no payload. HTTP interim responses, upgrades, binary body streaming, TLS, and indefinite connection reuse are not implemented. This text transport has not been validated for UTF-8 scalars split across separate socket reads.
+
+[Generated bilingual API reference](docs/API.html) covers all 28 public functions and methods of the main module. Regenerate from source with `wang run tools/GenerateApi.wang` in the repository root.

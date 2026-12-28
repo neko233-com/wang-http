@@ -54,3 +54,9 @@ wang run --service tests/Service.wang
 ```
 
 最后一条使用随机回环端口和项目 build 目录，覆盖静态 GET、ETag、分段、越界、gzip、JSON、文件上传及重复回复拒绝。
+
+### 有界响应报文解析
+
+`ParseResponse`、`Fetch` 接受单条 HTTP/1.0 或 HTTP/1.1 文本响应，总计最大 4 MiB、头部最大 64 KiB。拒绝无效状态行和响应头、非法或冲突 Content-Length、不支持的传输编码、长度和 chunked 同时存在、不完整分块、缺少零分块与结束行，以及结束分块之后的多余字节。相同的重复长度允许；合法 trailer 只校验，不返回。长度按 UTF-8 字节计算，不按字符数。拒绝时正文为空，`Ok=false` 并返回固定错误信息。HEAD 及无正文状态必须无载荷。尚未实现中间响应、协议升级、二进制正文流式读取、TLS、长期复用连接；未验证 UTF-8 字符被多个 socket 读取分开的场景。
+
+[自动生成双语 API 文档](docs/API.html) 覆盖主模块 28 个公开函数与方法。在仓库根目录运行 `wang run tools/GenerateApi.wang` 即可重新生成。

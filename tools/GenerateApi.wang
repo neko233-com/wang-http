@@ -1,0 +1,32 @@
+import fs;
+
+fn Escape(value: string) -> string {
+    return value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;");
+}
+
+fn main() {
+    var lines = fs.read_text("src/lib.wang").Split("\n");
+    var output = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>wang-http API</title></head><body><h1>wang-http API / 接口</h1>\n";
+    var pending = "";
+    var index: int32 = 0;
+    var count: int32 = 0;
+    while (index < lines.Len()) {
+        var line = lines[index].Trim();
+        if (line.StartsWith("// @api ")) {
+            AssertEq(pending, "");
+            pending = line.Substr(8, line.Len() - 8);
+        } else if (line.StartsWith("pub fn ")) {
+            Assert(pending != "");
+            var split = pending.IndexOf(" | ");
+            Assert(split > 0 && split + 3 < pending.Len());
+            var signature = line.Substr(0, line.IndexOf(r#"{"#)).Trim();
+            var name = line.Substr(7, line.IndexOf("(") - 7);
+            output = output + "<article id=\"" + Escape(name) + "\"><h2><code>" + Escape(signature) + "</code></h2><p lang=\"en\">" + Escape(pending.Substr(0, split)) + "</p><p lang=\"zh\">" + Escape(pending.Substr(split + 3, pending.Len() - split - 3)) + "</p></article>\n";
+            pending = "";
+            count += 1;
+        }
+        index += 1;
+    }
+    Assert(count > 0 && pending == "");
+    fs.write_text("docs/API.html", output + "</body></html>\n");
+}

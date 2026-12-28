@@ -1,5 +1,7 @@
 // HTTP/1.1 client, routing and streaming service helpers.
 import "Server.wang" as transport;
+import binary;
+import utf8;
 
 fn CRLF() -> string { return Crypto.HexDecode("0d0a"); }
 
@@ -37,10 +39,12 @@ pub class Response {
     }
 }
 
+// @api Construct an empty HTTP request. | 创建空 HTTP 请求。
 pub fn NewRequest(method: string, target: string) -> Request {
     return new Request { Method: method, Target: target, Headers: Map.New(), Body: "" };
 }
 
+// @api Set a request header and return an independent header copy. | 设置请求头并返回具有独立头部副本的请求。
 pub fn SetHeader(req: Request, name: string, value: string) -> Request {
     return req.update_header(name, value);
 }
@@ -63,6 +67,7 @@ fn SortedKeys(m: Map<string, string>) -> List<string> {
     return keys;
 }
 
+// @api Render HTTP/1.1 request text with UTF-8 length. | 生成 HTTP/1.1 请求文本并按 UTF-8 字节计长。
 pub fn RenderRequest(req: Request) -> string {
     var out: string = req.Method + " " + req.Target + " HTTP/1.1" + CRLF();
     let keys = SortedKeys(req.Headers);
@@ -80,14 +85,17 @@ pub fn RenderRequest(req: Request) -> string {
     return out;
 }
 
+// @api Construct an empty HTTP response. | 创建空 HTTP 响应。
 pub fn NewResponse(status: int64, reason: string) -> Response {
     return new Response { Status: status, Reason: reason, Headers: Map.New(), Body: "" };
 }
 
+// @api Set a response header and return an independent header copy. | 设置响应头并返回具有独立头部副本的响应。
 pub fn SetResponseHeader(res: Response, name: string, value: string) -> Response {
     return res.update_header(name, value);
 }
 
+// @api Render HTTP/1.1 response text. | 生成 HTTP/1.1 响应文本。
 pub fn RenderResponse(res: Response) -> string {
     var out: string = "HTTP/1.1 " + "{res.Status}" + " " + res.Reason + CRLF();
     let keys = SortedKeys(res.Headers);
@@ -105,6 +113,7 @@ pub fn RenderResponse(res: Response) -> string {
     return out;
 }
 
+// @api Extract raw query key and value pairs, last duplicate wins. | 提取原始查询参数，重复键以后者为准。
 pub fn ParseTarget(target: string) -> Map<string, string> {
     let out: Map<string, string> = Map.New();
     let qpos: int64 = target.IndexOf("?");
@@ -149,12 +158,14 @@ pub class Match {
 pub class Router {
     Routes: List<Route>;
 
+    // @api Register a segment route on Router. | 在 Router 上注册分段路由。
     pub fn Add(method: string, pattern: string, handler: int64) -> void {
         let m: string = method.ToUpper();
         let r = new Route { Method: m, Pattern: pattern, Handler: handler };
         self.Routes.Push(r);
     }
 
+    // @api Match the request method and segment path on Router. | 在 Router 上匹配请求方法和分段路径。
     pub fn Match(method: string, target: string) -> Match {
         let m: string = method.ToUpper();
         let path: string = PathOf(target);
@@ -206,112 +217,192 @@ pub class FetchResult {
     Error: string;
 }
 
-fn FindFrom(text: string, needle: string, start: int64) -> int64 {
-    if (start >= text.Len()) { return -1; }
-    let pos: int64 = text.Substr(start as int32, text.Len() - start as int32).IndexOf(needle);
-    if (pos < 0) { return -1; }
-    return pos + start;
-}
-
-fn HexVal(ch: string) -> int64 {
-    if (ch >= "0" && ch <= "9") { return Json.AsI64(Json.Parse(ch)); }
-    if (ch >= "a" && ch <= "f") { return 10 + Json.AsI64(Json.Parse("1" + ch)) - 1; }
+fn FindCrlf(data: bytes, start: int32) -> int32 {
+    var pos = start;
+    while (pos + 1 < data.Len()) {
+        if (data[pos] == 13 && data[pos + 1] == 10) { return pos; }
+        pos += 1;
+    }
     return -1;
 }
 
-fn HexDigit(ch: string) -> int64 {
-    if (ch == "0") { return 0; }
-    if (ch == "1") { return 1; }
-    if (ch == "2") { return 2; }
-    if (ch == "3") { return 3; }
-    if (ch == "4") { return 4; }
-    if (ch == "5") { return 5; }
-    if (ch == "6") { return 6; }
-    if (ch == "7") { return 7; }
-    if (ch == "8") { return 8; }
-    if (ch == "9") { return 9; }
-    if (ch == "a" || ch == "A") { return 10; }
-    if (ch == "b" || ch == "B") { return 11; }
-    if (ch == "c" || ch == "C") { return 12; }
-    if (ch == "d" || ch == "D") { return 13; }
-    if (ch == "e" || ch == "E") { return 14; }
-    if (ch == "f" || ch == "F") { return 15; }
-    return -1;
-}
-
-fn ParseHexSize(text: string) -> int64 {
-    var value: int64 = 0;
-    var i: int64 = 0;
-    while (i < text.Len()) {
-        let d: int64 = HexDigit(text.Substr(i as int32, 1));
-        if (d < 0) { return -1; }
-        value = value * 16 + d;
-        i += 1;
+fn IsHeaderName(name: string) -> bool {
+    if (name.Len() == 0) { return false; }
+    var data = name.AsBytes();
+    for i in 0..data.Len() {
+        var n = data[i] as int32;
+        if ((n >= 65 && n <= 90) || (n >= 97 && n <= 122) || (n >= 48 && n <= 57)) { continue; }
+        if (!(n == 33 || n == 35 || n == 36 || n == 37 || n == 38 || n == 39 || n == 42 || n == 43 || n == 45 || n == 46 || n == 94 || n == 95 || n == 96 || n == 124 || n == 126)) { return false; }
     }
-    return value;
-}
-
-fn DecodeChunked(body: string, out: Channel<string>) -> bool {
-    var pos: int64 = 0;
-    var decoded: string = "";
-    while (pos < body.Len()) {
-        let line_end: int64 = FindFrom(body, "\r\n", pos);
-        if (line_end < 0) { out.Send(""); return false; }
-        var size_line: string = body.Substr(pos as int32, (line_end - pos) as int32);
-        let semi: int64 = size_line.IndexOf(";");
-        if (semi >= 0) { size_line = size_line.Substr(0, semi as int32); }
-        let size: int64 = ParseHexSize(size_line);
-        if (size < 0) { out.Send(""); return false; }
-        if (size == 0) { out.Send(decoded); return true; }
-        let data_start: int64 = line_end + 2;
-        if (data_start + size > body.Len()) { out.Send(""); return false; }
-        decoded += body.Substr(data_start as int32, size as int32);
-        pos = data_start + size + 2;
-    }
-    out.Send(decoded);
     return true;
 }
 
-pub fn ParseResponse(raw: string) -> FetchResult {
-    let cut: int64 = raw.IndexOf("\r\n\r\n");
-    if (cut < 0) {
-        return new FetchResult { Ok: false, Status: 0, Headers: Map.New(), Body: raw, Error: "malformed response" };
+fn ValidFieldValue(value: string) -> bool {
+    var data = value.AsBytes();
+    for i in 0..data.Len() {
+        if ((data[i] < 32 && data[i] != 9) || data[i] == 127) { return false; }
     }
-    let head: string = raw.Substr(0, cut as int32);
-    var body: string = raw.Substr((cut + 4) as int32, (raw.Len() - cut - 4) as int32);
-    let lines = head.Split("\r\n");
-    if (lines.Len() == 0) {
-        return new FetchResult { Ok: false, Status: 0, Headers: Map.New(), Body: "", Error: "empty status line" };
+    return true;
+}
+
+fn DecimalSize(text: string, limit: int64) -> int64 {
+    if (text.Len() == 0) { return -1; }
+    var data = text.AsBytes();
+    var result: int64 = 0;
+    for i in 0..data.Len() {
+        var digit = (data[i] as int64) - 48;
+        if (digit < 0 || digit > 9 || result > (limit - digit) / 10) { return -1; }
+        result = result * 10 + digit;
+        if (result > limit) { return -1; }
     }
-    let status_line: string = lines.Get(0);
-    let sp1: int64 = status_line.IndexOf(" ");
-    if (sp1 < 0 || status_line.Len() < sp1 + 4) {
-        return new FetchResult { Ok: false, Status: 0, Headers: Map.New(), Body: "", Error: "bad status line" };
+    return result;
+}
+
+fn HexSize(data: bytes, start: int32, end: int32, limit: int32) -> int32 {
+    var result: int32 = 0;
+    var index = start;
+    while (index < end && data[index] != 59) {
+        var value = data[index] as int32;
+        var digit: int32 = -1;
+        if (value >= 48 && value <= 57) { digit = value - 48; }
+        else if (value >= 65 && value <= 70) { digit = value - 55; }
+        else if (value >= 97 && value <= 102) { digit = value - 87; }
+        if (digit < 0 || result > (limit - digit) / 16) { return -1; }
+        result = result * 16 + digit;
+        if (result > limit) { return -1; }
+        index += 1;
     }
-    let code: int64 = Json.AsI64(Json.Parse(status_line.Substr((sp1 + 1) as int32, 3)));
-    let headers: Map<string, string> = Map.New();
-    var i: int64 = 1;
-    while (i < lines.Len()) {
-        let line: string = lines.Get(i as int32);
-        let colon: int64 = line.IndexOf(":");
-        if (colon > 0) {
-            let name: string = line.Substr(0, colon as int32).ToLower();
-            var value: string = line.Substr((colon + 1) as int32, line.Len() - (colon + 1) as int32);
-            if (value.StartsWith(" ")) { value = value.Substr(1, value.Len() - 1); }
-            headers.Set(name, value);
+    if (index == start) { return -1; }
+    if (index < end) {
+        if (index + 1 == end) { return -1; }
+        while (index < end) {
+            if (data[index] < 32 || data[index] >= 127) { return -1; }
+            index += 1;
         }
-        i += 1;
     }
-    if (headers.Has("transfer-encoding") && headers.Get("transfer-encoding").ToLower().Contains("chunked")) {
-        let box: Channel<string> = Channel.Create(1);
-        if (!DecodeChunked(body, box)) {
-            return new FetchResult { Ok: false, Status: code, Headers: headers, Body: "", Error: "bad chunked body" };
+    return result;
+}
+
+class ChunkResult {
+    Ok: bool;
+    Body: string;
+}
+
+fn BadChunk() -> ChunkResult { return new ChunkResult { Ok: false, Body: "" }; }
+
+fn DecodeChunked(body: bytes) -> ChunkResult {
+    var output = Bytes.New(body.Len());
+    var pos: int32 = 0;
+    var written: int32 = 0;
+    while (pos < body.Len()) {
+        var lineEnd = FindCrlf(body, pos);
+        if (lineEnd < 0) { return BadChunk(); }
+        var size = HexSize(body, pos, lineEnd, body.Len());
+        if (size < 0) { return BadChunk(); }
+        pos = lineEnd + 2;
+        if (size == 0) {
+            // A zero chunk ends in an empty trailer line. Validate trailers,
+            // but do not merge them into the response's initial header map.
+            while (pos < body.Len()) {
+                var trailerEnd = FindCrlf(body, pos);
+                if (trailerEnd < 0) { return BadChunk(); }
+                if (trailerEnd == pos) {
+                    if (trailerEnd + 2 != body.Len()) { return BadChunk(); }
+                    var result = output.Slice(0, written);
+                    if (!utf8.valid(result)) { return BadChunk(); }
+                    return new ChunkResult { Ok: true, Body: result.AsString() };
+                }
+                var raw = body.Slice(pos, trailerEnd);
+                if (!utf8.valid(raw)) { return BadChunk(); }
+                var line = raw.AsString();
+                var colon = line.IndexOf(":");
+                if (colon <= 0) { return BadChunk(); }
+                var rawName = line.Substr(0, colon);
+                var name = rawName.ToLower();
+                if (!IsHeaderName(rawName) || name == "content-length" || name == "transfer-encoding" || !ValidFieldValue(line.Substr(colon + 1, line.Len() - colon - 1))) { return BadChunk(); }
+                pos = trailerEnd + 2;
+            }
+            return BadChunk();
         }
-        body = box.Receive();
+        if (size > body.Len() - pos - 2) { return BadChunk(); }
+        if (body[pos + size] != 13 || body[pos + size + 1] != 10) { return BadChunk(); }
+        if (!binary.copy(output, written, body, pos, size)) { return BadChunk(); }
+        written += size;
+        pos += size + 2;
+    }
+    return BadChunk();
+}
+
+fn BadResponse(code: int64, headers: Map<string, string>, error: string) -> FetchResult {
+    return new FetchResult { Ok: false, Status: code, Headers: headers, Body: "", Error: error };
+}
+
+fn ParseResponseInternal(raw: string, headOnly: bool) -> FetchResult {
+    var data = raw.AsBytes();
+    var headers: Map<string, string> = Map.New();
+    if (data.Len() > 4194304) { return BadResponse(0, headers, "response too large"); }
+    var cut: int32 = -1;
+    var index: int32 = 0;
+    while (index + 3 < data.Len()) {
+        if (data[index] == 13 && data[index + 1] == 10 && data[index + 2] == 13 && data[index + 3] == 10) { cut = index; break; }
+        index += 1;
+    }
+    if (cut < 0) { return BadResponse(0, headers, "malformed response"); }
+    if (cut > 65536) { return BadResponse(0, headers, "headers too large"); }
+    var head = data.Slice(0, cut).AsString();
+    var lines = head.Split("\r\n");
+    var statusLine = lines.Get(0);
+    if (!(statusLine.StartsWith("HTTP/1.1 ") || statusLine.StartsWith("HTTP/1.0 ")) || statusLine.Len() < 12) { return BadResponse(0, headers, "bad status line"); }
+    if (statusLine.Len() > 12 && statusLine.Substr(12, 1) != " ") { return BadResponse(0, headers, "bad status line"); }
+    if (!ValidFieldValue(statusLine)) { return BadResponse(0, headers, "bad status line"); }
+    var code = DecimalSize(statusLine.Substr(9, 3), 599);
+    if (code < 100) { return BadResponse(0, headers, "bad status line"); }
+    var length: int64 = -1;
+    var chunked = false;
+    index = 1;
+    while (index < lines.Len()) {
+        var line = lines.Get(index);
+        var colon = line.IndexOf(":");
+        if (colon <= 0) { return BadResponse(code, headers, "bad header"); }
+        var rawName = line.Substr(0, colon);
+        var name = rawName.ToLower();
+        var value = line.Substr(colon + 1, line.Len() - colon - 1);
+        if (!IsHeaderName(rawName) || !ValidFieldValue(value)) { return BadResponse(code, headers, "bad header"); }
+        value = value.Trim();
+        if (name == "content-length") {
+            var current = DecimalSize(value, 9223372036854775807);
+            if (current < 0 || (length >= 0 && length != current)) { return BadResponse(code, headers, "bad content-length"); }
+            length = current;
+        } else if (name == "transfer-encoding") {
+            if (chunked || value.ToLower() != "chunked") { return BadResponse(code, headers, "unsupported transfer-encoding"); }
+            chunked = true;
+        }
+        headers.Set(name, value);
+        index += 1;
+    }
+    if (chunked && length >= 0) { return BadResponse(code, headers, "conflicting framing"); }
+    var payload = data.Slice(cut + 4, data.Len());
+    var body = "";
+    if (headOnly || code == 204 || code == 304 || (code >= 100 && code < 200)) {
+        if (payload.Len() != 0) { return BadResponse(code, headers, "unexpected body"); }
+    } else if (chunked) {
+        var decoded = DecodeChunked(payload);
+        if (!decoded.Ok) { return BadResponse(code, headers, "bad chunked body"); }
+        body = decoded.Body;
+    } else {
+        if (length >= 0 && payload.Len() != length) { return BadResponse(code, headers, "content-length mismatch"); }
+        if (!utf8.valid(payload)) { return BadResponse(code, headers, "invalid utf8 body"); }
+        body = payload.AsString();
     }
     return new FetchResult { Ok: code >= 200 && code < 300, Status: code, Headers: headers, Body: body, Error: "" };
 }
 
+// @api Parse one bounded HTTP/1.x UTF-8 response and reject uncertain framing. | 解析单条有界 HTTP/1.x UTF-8 响应并拒绝不明确的报文边界。
+pub fn ParseResponse(raw: string) -> FetchResult {
+    return ParseResponseInternal(raw, false);
+}
+
+// @api Perform one plaintext HTTP request, with bounded response parsing. | 执行一次明文 HTTP 请求并限制响应解析大小。
 pub fn Fetch(method: string, url: string, headers: Map<string, string>, body: string) -> FetchResult {
     if (!url.StartsWith("http://")) {
         return new FetchResult { Ok: false, Status: 0, Headers: Map.New(), Body: "", Error: "only http:// URLs are supported (https rejected)" };
@@ -349,20 +440,25 @@ pub fn Fetch(method: string, url: string, headers: Map<string, string>, body: st
         return new FetchResult { Ok: false, Status: 0, Headers: Map.New(), Body: "", Error: "short write" };
     }
     var raw: string = "";
-    while (raw.AsBytes().Len() < 4194304) {
-        let chunk: string = Net.TcpRecv(h, 4096);
+    var received: int64 = 0;
+    while (true) {
+        var chunk: string = Net.TcpRecv(h, 4096);
         if (chunk == "") { break; }
+        received += chunk.AsBytes().Len();
+        if (received > 4194304) { Net.Close(h); return BadResponse(0, Map.New(), "response too large"); }
         raw += chunk;
     }
     Net.Close(h);
-    return ParseResponse(raw);
+    return ParseResponseInternal(raw, method.ToUpper() == "HEAD");
 }
 
+// @api Perform a plaintext GET request. | 执行明文 GET 请求。
 pub fn Get(url: string) -> FetchResult {
     let headers: Map<string, string> = Map.New();
     return Fetch("GET", url, headers, "");
 }
 
+// @api POST a JSON text body. | POST JSON 文本正文。
 pub fn PostJson(url: string, body: string) -> FetchResult {
     let headers: Map<string, string> = Map.New();
     headers.Set("Content-Type", "application/json");
@@ -397,6 +493,7 @@ fn ResolveLocation(base_url: string, location: string) -> string {
 
 // Follows up to max_redirects 3xx responses with a Location header.
 // 301/302/303 switch the method to GET and drop the body; 307/308 preserve both.
+// @api Follow bounded HTTP redirects; 301, 302 and 303 switch to GET. | 限次跟随 HTTP 重定向；301、302、303 转 GET。
 pub fn FetchFollow(method: string, url: string, headers: Map<string, string>, body: string, max_redirects: int64) -> FetchResult {
     var current_method: string = method;
     var current_url: string = url;
@@ -450,6 +547,7 @@ fn FormEscape(text: string) -> string {
     return out;
 }
 
+// @api Encode sorted form query fields. | 按键顺序编码表单字段。
 pub fn EncodeForm(params: Map<string, string>) -> string {
     let keys = params.Keys();
     let sorted: List<string> = List.New();
@@ -477,6 +575,7 @@ pub fn EncodeForm(params: Map<string, string>) -> string {
     return out;
 }
 
+// @api POST URL-encoded form fields. | POST URL 编码表单字段。
 pub fn PostForm(url: string, params: Map<string, string>) -> FetchResult {
     let headers: Map<string, string> = Map.New();
     headers.Set("Content-Type", "application/x-www-form-urlencoded");
@@ -502,6 +601,7 @@ fn HeaderToken(text: string) -> string {
 
 // Deterministic multipart/form-data body. Fields are emitted in sorted key
 // order, then files in input order.
+// @api Build multipart body text from fields and files. | 根据字段和文件构建 multipart 正文文本。
 pub fn EncodeMultipart(boundary: string, fields: Map<string, string>, files: List<FormFile>) -> Multipart {
     var b: string = boundary;
     if (b == "") { b = "----WangFormBoundary7MA4YWxkTrZu0gW"; }
@@ -530,6 +630,7 @@ pub fn EncodeMultipart(boundary: string, fields: Map<string, string>, files: Lis
     return new Multipart { Boundary: b, ContentType: "multipart/form-data; boundary=" + b, Body: out };
 }
 
+// @api POST multipart with caller-provided boundary. | 按调用方边界 POST multipart 正文。
 pub fn PostMultipartWithBoundary(url: string, fields: Map<string, string>, files: List<FormFile>, boundary: string) -> FetchResult {
     let mp: Multipart = EncodeMultipart(boundary, fields, files);
     let headers: Map<string, string> = Map.New();
@@ -537,19 +638,29 @@ pub fn PostMultipartWithBoundary(url: string, fields: Map<string, string>, files
     return Fetch("POST", url, headers, mp.Body);
 }
 
+// @api POST multipart with default boundary. | 使用默认边界 POST multipart 正文。
 pub fn PostMultipart(url: string, fields: Map<string, string>, files: List<FormFile>) -> FetchResult {
     return PostMultipartWithBoundary(url, fields, files, "");
 }
 
 // Server API: keep transport policy independent of the existing client builders.
+// @api Listen in the explicitly enabled Wang service runtime. | 在显式启用的 Wang 服务运行时监听端口。
 pub fn Listen(address: string) -> json { return transport.Listen(address); }
+// @api Accept one service request or return null on timeout. | 接收一条服务请求，超时返回 null。
 pub fn Accept(timeoutMs: int64) -> json { return transport.Accept(timeoutMs); }
+// @api Read a service request header without case sensitivity. | 不区分大小写读取服务请求头。
 pub fn Header(req: json, name: string) -> string { return transport.Header(req, name); }
+// @api Match a service request path to a route pattern. | 匹配服务请求路径与路由模式。
 pub fn MatchRoute(req: json, pattern: string) -> json { return transport.MatchRoute(req, pattern); }
+// @api Read and bound a service JSON body. | 读取并限制服务 JSON 正文大小。
 pub fn ReadJson(req: json, limit: int64) -> json { return transport.ReadJson(req, limit); }
+// @api Read multipart into an authorized dedicated directory. | 将 multipart 写入已授权专属目录。
 pub fn Multipart(req: json, dir: string, maxFiles: int64, maxBytes: int64) -> json {
     return transport.Multipart(req, dir, maxFiles, maxBytes);
 }
+// @api Prepare response descriptor without sending. | 准备响应描述但不发送。
 pub fn PrepareReply(req: json, res: json) -> json { return transport.PrepareReply(req, res); }
+// @api Submit one prepared service response. | 发送一次准备好的服务响应。
 pub fn Reply(req: json, res: json) -> json { return transport.Reply(req, res); }
+// @api Construct an authorized static-file response descriptor. | 创建已授权静态文件响应描述。
 pub fn Static(req: json, root: string) -> json { return transport.Static(req, root); }

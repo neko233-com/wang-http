@@ -1,5 +1,11 @@
 # 更新记录
 
+## Unreleased
+
+- Strict bounded HTTP response framing with byte-based chunk decoding, header validation and explicit errors; malformed or truncated responses no longer succeed.
+- Strict framing: 有界 HTTP 响应解析、按字节解码分块、头部校验与明确错误；不再把截断响应误判为成功。
+- Bilingual HTML API reference generated from the main module. 主模块自动生成双语 API 文档。
+
 ## v0.2.0
 
 - 新增 Wang 服务端 API，支持端口监听、限额 JSON 读取、multipart 文件上传、静态文件和二进制响应。服务端 I/O 需要支持 `wang run --service` 的 VM。
