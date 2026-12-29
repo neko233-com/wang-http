@@ -22,3 +22,7 @@
 - Added pure checked HTTPS fixed-length PUT head, exact signed 64-bit length
   without allocating body or connecting; existing bounded fetch unchanged.
 - 新增纯校验HTTPS固定长度PUT头，精确64位签名长度，无正文分配/连接。
+
+- Native opt-in fixed-length HTTPS PUT owner streams bounded windows under
+  one deadline, rejects short/excess and closes on cancellation/failure.
+  独立TLS原生固定长度PUT拥有者，单截止及有界窗口，短/超/取消失败关闭。

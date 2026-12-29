@@ -45,3 +45,10 @@ Use the exact package API, not a guessed standard-library equivalent.
   `wang test tests/FixedLengthPut.test.wang --strict -j 1` plus `--native`.
   Native verified streaming writer is separate, existing FetchBytesBounded
   cap unchanged.
+- Optional `https.OpenFixedLengthPut` / private `FixedLengthPut` owner:
+  explicit trusted native Linux x64 TLS, exact length1 byte–6GiB, per-window
+  ≤65,664 bytes, one absolute deadline. Always Finish or Abort, no implicit
+  replay/redirect or background resource cleanup. Actual synthetic14/14,
+  1MiB+1 generated stream; exact frozen compiler with private field support.
+  `https/scripts/RunFixedPutGate.sh <exact-pin>` requires reviewed compiler
+  and prebuilt TLS archives, no duplicate builds.

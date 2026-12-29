@@ -1,0 +1,115 @@
+{
+  "format": "wang-api-metadata/1",
+  "entries": [
+    {
+      "id": "wang-http-https::class:FixedLengthPut",
+      "en": {
+        "summary": "Explicit private single-owner verified stream.",
+        "details": "One synchronous trusted session; always Finish or Abort. Dropping without consuming is not supported cleanup."
+      },
+      "zh-CN": {
+        "summary": "显式私有单拥有者验证流。",
+        "details": "单个同步可信会话，必须Finish或Abort；直接丢弃不保证清理。"
+      }
+    },
+    {
+      "id": "wang-http-https::function:OpenFixedLengthPut",
+      "en": {
+        "summary": "Open one authenticated fixed-length PUT and dispatch head.",
+        "details": "Independent endpoint/name/DER CA; body length1 byte–6GiB, deadline1–60000ms, ≤4MiB response; no retry."
+      },
+      "zh-CN": {
+        "summary": "打开一次认证固定长度PUT并发送头。",
+        "details": "独立端点/名称/DER CA，正文1字节至6GiB、截止1–60000ms、响应≤4MiB，不重试。"
+      }
+    },
+    {
+      "id": "wang-http-https::function:FetchBytesBounded",
+      "en": {
+        "summary": "Existing bounded verified TLS request.",
+        "details": "Whole request cap1MiB unchanged; exact native Linux x64 synthetic proof, no arbitrary fallback."
+      },
+      "zh-CN": {
+        "summary": "既有有界验证TLS请求。",
+        "details": "整个请求1MiB上限不变，仅Linux x64合成原生验收，无任意回退。"
+      }
+    },
+    {
+      "id": "wang-http-https::method:FixedLengthPut.Ready",
+      "en": {
+        "summary": "Check current open phase.",
+        "details": "A later write/finish still checks the absolute deadline."
+      },
+      "zh-CN": {
+        "summary": "检查当前打开阶段。",
+        "details": "后续写入/完成仍校验绝对截止。"
+      }
+    },
+    {
+      "id": "wang-http-https::method:FixedLengthPut.Remaining",
+      "en": {
+        "summary": "Exact remaining body bytes.",
+        "details": "Signed int64; subtract only fully flushed windows."
+      },
+      "zh-CN": {
+        "summary": "精确剩余正文。",
+        "details": "有符号64位，仅扣除完整刷出的窗口。"
+      }
+    },
+    {
+      "id": "wang-http-https::method:FixedLengthPut.Error",
+      "en": {
+        "summary": "Inspect bounded failure reason.",
+        "details": "No credential or raw body output."
+      },
+      "zh-CN": {
+        "summary": "查看有界失败原因。",
+        "details": "不输出凭据或原始正文。"
+      }
+    },
+    {
+      "id": "wang-http-https::method:FixedLengthPut.UnknownOutcome",
+      "en": {
+        "summary": "Check uncertainty after attempted dispatch.",
+        "details": "True on short/excess/timeout/cancel/truncated after head; no retry automatically."
+      },
+      "zh-CN": {
+        "summary": "检查尝试发送后的不确定性。",
+        "details": "头后短/超/超时/取消/截断均不确定，不自动重试。"
+      }
+    },
+    {
+      "id": "wang-http-https::method:FixedLengthPut.WriteWindow",
+      "en": {
+        "summary": "Write one bounded body window.",
+        "details": "1–65,664 bytes and ≤remaining; invalid window closes before sending it; backpressure under deadline."
+      },
+      "zh-CN": {
+        "summary": "写入一个有界正文窗口。",
+        "details": "1–65,664字节且≤剩余；非法窗口发送前关闭，截止内背压。"
+      }
+    },
+    {
+      "id": "wang-http-https::method:FixedLengthPut.Finish",
+      "en": {
+        "summary": "Consume exact complete body and receive bounded framed reply.",
+        "details": "Short body fails closed; one response, no replay or redirect; always closes transport."
+      },
+      "zh-CN": {
+        "summary": "消费精确完整正文并接收有界报文回复。",
+        "details": "短正文失败关闭；单个回复，无重放跳转；始终关闭传输。"
+      }
+    },
+    {
+      "id": "wang-http-https::method:FixedLengthPut.Abort",
+      "en": {
+        "summary": "Explicitly close open transport.",
+        "details": "Once head attempted, remote effect unknown. Repeated abort does not reopen."
+      },
+      "zh-CN": {
+        "summary": "显式关闭打开的传输。",
+        "details": "头已尝试发送后远端效果不确定，重复终止不会重新打开。"
+      }
+    }
+  ]
+}

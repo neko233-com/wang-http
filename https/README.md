@@ -32,3 +32,32 @@ Compiler SHA-256 `b442c93c1886ce54aed93415fa5cf2597447f93d72daecc2fcd92813f515e0
 Authoritative external same-snapshot gate: source commit `2ed83e615e8d610656d9cceb45221002a0f5397c`; real `git_package` install generated a v3 application lock with `http` root and `https` subdir rows at that identical immutable SHA, sharing one source checkout. Strict external package check (9 modules, 306 functions, 39 structs), ordinary directory native `build-bin .` (not single-file), Linux x64 static Kiri all 12 modes and 20 repeat sessions passed. Compiler SHA-256 `78d4c3a3adfe1d3e83f0101624c6ac42db0dc643cfa991bad08e19ae28d19710`; ELF SHA-256 `f0b7aaf8228fd5ac76c80a0470cdd12598872003cc84809e1fe8cfa478b927f6`; exact TLS archive unchanged `d9a4841d8ef75e07b3368eba7b807633062fc2f7db82dc6148249639a4379aba`. Own 96 MiB build scratch removed, shared installed cache preserved.
 
 For cold-cache historical branch installation use Wang main [a1e0a916](https://github.com/neko233-com/wang-mig/commit/a1e0a91605b6e08c029f0044db3138517bb25dff) or newer with explicit `--reachable`; it proves the exact requested commit is an ancestor of the unchanged authorized named branch within depth 512, without moving locks or acquiring arbitrary SHA. Older compilers remain tip-exact only. Root and child application rows must still be the identical snapshot; deeper/unreachable history fails. The gate script uses this explicit option, no runtime changes.
+
+## Explicit native fixed-length PUT streaming
+
+`OpenFixedLengthPut` prepares a strict PUT head with exact caller-supplied
+64-bit Content-Length (1 byte–6GiB), opens independently trusted TLS1.3
+endpoint/name/DER CA, and dispatches the head once. `FixedLengthPut` is a
+private-state owner: `Ready`, `Remaining`, `WriteWindow` (1–65,664 bytes,
+≤remaining), `Finish`, `Abort`, `Error`, `UnknownOutcome`. Caller **must**
+consume via Finish or Abort, never drop a live owner; no background work
+or RAII cleanup claim. One absolute deadline includes connect/TLS/whole
+stream/response; each accepted write flushes before counting. Short, excess,
+oversize, timeout or abort closes and marks attempted dispatch uncertain;
+no offending window, replay, reconnect or automatic redirect. Native Linux
+x64 only verified; generic whole-body FetchBytesBounded cap unchanged.
+
+Actual Wang1.0.10 compiler SHA256
+`2dcb5f22773f6d4a134db167619eaa9b3b5f58f4fabc22b122f50b03136f3882`,
+strict10 modules/371 functions/54 structs; Linux x64 native synthetic TLS1.3
+14/14 (including 1,048,577 generated body bytes with fixed64KiB source, no
+file; short/excess/oversize/abort/deadline/trust/name/scope/head mismatch/
+truncation/response cap/redirect). ELF SHA256
+`bcd685ab915fa97742f2ea88b024710ce3d48ffd57338477ca3189a2f6b6121f`,
+archive SHA256 `9bda5bfc1e5182466f9e6c549024d1f9ea379581528a81cf1ae3f8aca7ab0292`.
+19MiB owned scratch deleted; external direct private pipe read, reflection
+write and construction rejected; reflection enumeration hides pipe.
+`RunFixedPutGate.sh <exact-public-pin>` reuses explicitly supplied reviewed
+compiler/TLS archives, two idle Kiri checks, only synthetic data.
+No real service, full large-body performance, Windows/macOS TLS or HTTP2/3.
+[English API](docs/api/en/index.html) | [中文API](docs/api/zh-CN/index.html)

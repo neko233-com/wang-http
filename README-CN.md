@@ -59,7 +59,7 @@ wang run --service tests/Service.wang
 
 `ParseResponse`、`Fetch` 接受单条 HTTP/1.0 或 HTTP/1.1 文本响应，总计最大 4 MiB、头部最大 64 KiB。拒绝无效状态行和响应头、非法或冲突 Content-Length、不支持的传输编码、长度和 chunked 同时存在、不完整分块、缺少零分块与结束行，以及结束分块之后的多余字节。相同的重复长度允许；合法 trailer 只校验，不返回。长度按 UTF-8 字节计算，不按字符数。拒绝时正文为空，`Ok=false` 并返回固定错误信息。HEAD 及无正文状态必须无载荷。尚未实现中间响应、协议升级、二进制正文流式读取、TLS、长期复用连接；未验证 UTF-8 字符被多个 socket 读取分开的场景。
 
-[自动生成双语 API 文档](docs/API.html) 覆盖主模块 35 个公开函数与方法。在仓库根目录运行 `wang run tools/GenerateApi.wang` 即可重新生成。
+[自动生成双语 API 文档](docs/API.html) 覆盖主模块 36 个公开函数与方法。在仓库根目录运行 `wang run tools/GenerateApi.wang` 即可重新生成。
 
 ### 出站报文与重定向约定
 
@@ -98,3 +98,7 @@ Exact Wang 1.0.10 macOS arm64 compiler SHA-256 `35f2e625b11b2976bb646ea1b2ea1d65
 Host/Content-Length、独立可信名称/数字端点，拒绝TE/Trailer/Expect/
 重复别名或明文。严格7/265/43，纯VM/Native各2/2，5GiB加元数据
 仅逻辑长度，实际头不足1KiB；可选原生流式写者另行验收。
+
+可选[经验证原生HTTPS固定长度PUT](https/README.md)支持显式有界窗口
+及单截止时间，Linux x64 TLS1.3独立合成14/14（1MiB+1生成数据不落盘）。
+根包整正文请求上限不变；非真实服务或其他原生平台验收。
