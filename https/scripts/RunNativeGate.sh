@@ -31,7 +31,7 @@ CC_x86_64_unknown_linux_musl="$tlsdir/cc-musl" AR_x86_64_unknown_linux_musl="$tl
 export WANG_TLS_STATIC_ARCHIVE="$scratch/target/x86_64-unknown-linux-musl/release/libwang_tls_static_proof.a"
 export WANG_TLS_UNWIND_ARCHIVE="$(rustc --print target-libdir --target x86_64-unknown-linux-musl)/self-contained/libunwind.a"
 mkdir "$scratch/run"
-"$scratch/wang" build-bin Main.wang --backend native --no-plugins --target x86_64-unknown-linux-musl -o "$scratch/run/client"
+"$scratch/wang" build-bin . --backend native --no-plugins --target x86_64-unknown-linux-musl -o "$scratch/run/client"
 file "$scratch/run/client/wang-http-https-gate"
 shasum -a 256 "$scratch/run/client/wang-http-https-gate" "$WANG_TLS_STATIC_ARCHIVE"
 GOOS=linux GOARCH=amd64 CGO_ENABLED=0 GOTOOLCHAIN=local go build -o "$scratch/run/https-gate" "$package_root/tests/NativeGate.go"
