@@ -84,7 +84,8 @@ Fresh exact v3 four-row consumer HDFS82f2e513d2583a97b26a1ff5c895c853a550765b an
 
 The fixture defaults to explicit `CWANG=0`, rejects even empty external TLS
 archive variables, acquires the reviewed source lock separately, and builds
-with empty PATH, clean HOME and only the isolated package cache. The actual
+with a PATH containing only approved Git (allowed for package custody), clean
+HOME and only the isolated package cache; no C/compiler/download tool on PATH. The actual
 Wang child receives only CWANG=0 and empty PATH. No fallback, retry or
 archive build is performed; a missing stock provider is a failed/unavailable
 acceptance gate, not a reason to switch mode. `CWANG=1` plus explicitly
@@ -96,10 +97,10 @@ A maintainer may explicitly select `WANG_GATE_PREPARE_PEER=1` for a separate
 synthetic peer preparation run (no Go dependency downloads). Go/openssl/Docker
 are independent test-driver tools, not Wang application build/runtime
 dependencies; no live cluster.
-Stock provider actual receipt remains separate until verified; all existing
-native TLS results here are historical external-provider results.
+Stock provider actual receipt remains separate until verified; historical
+external-provider results are not stock0 proof.
 
-### Actual compiler-owned stock0 TLS runtime (direct-source scope)
+### Actual compiler-owned stock0 TLS runtime
 
 Exact HTTP root+HTTPS source `a3198675fd51ebab46e8937aa89146b9d3f8c519`,
 Wang bundled provider compiler1.0.10 SHA256
@@ -119,13 +120,23 @@ credentials, Windows/macOS or other HTTPS profile proof. Strict10/385/54.
 **Separate typed-cache gap:** the same exact installed v3 root+HTTPS graph
 resolved2 and passed strict10/385/54, but clean empty PATH build failed before
 link with `E_GIT_PACKAGE_SCOPE cannot run Git for the typed dependency cache`.
-This is a real tool-free package-custody blocker; do not bypass by weakening
-cache verification or silently restoring Git/hosted compiler. The direct
-source proof is not typed-cache acceptance. Optional maintainer reproducer
+This distinguished Git package-custody dependency from the compiler. The
+owner explicitly permits external Git for package custody; no hosted compiler
+or external native provider is permitted. The direct source proof alone was
+not typed-cache acceptance. Optional maintainer reproducer
 `https/scripts/RunDirectStockGate.sh <exact-source-pin>` requires explicit
 CWANG=0, reviewed compiler + SHA (`WANG_GATE_COMPILER`,
 `WANG_GATE_COMPILER_SHA256`) and prebuilt independent peer + SHA; no compiler
 archive. Git only prepares the exact local source archive externally, and
-independent test tools only generate synthetic certs and run the peer. Typed
-`RunNativeGate.sh` remains intentionally fail-closed in empty PATH until the
-compiler-owned package-custody path lands.
+independent test tools only generate synthetic certs and run the peer. Typed `RunNativeGate.sh` now restricts PATH to one approved Git executable
+for exact custody; no compiler or provider tool on PATH.
+
+Exact typed installed follow-up: root+HTTPS at a3198675, unchanged v3 lock
+SHA256 `fc927f2c1cce374b47de270e74db2bb8fbc7d8aa14a7f90e7fdec96395a63d0c`.
+Stock0 clean HOME, restricted PATH only approved `/usr/bin/git` alias (Apple
+Git 2.54.0), strict10/385/54 and build succeeded without CC/clang/Zig/downloader
+or external archive. `cmp` byte-identical ELF
+`3424d09d639e235762850995cdf31bfb9c0c989c3d674b09b0d7831387519c8b` to already
+executed 12/12 peer artifact. No duplicate native run required; actual child
+still empty PATH and no Git process. This closes this exact HTTP typed stock
+build with owner-permitted Git, not other TLS profiles or platforms.

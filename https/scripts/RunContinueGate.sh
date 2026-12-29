@@ -29,7 +29,13 @@ export CWANG=0 # Pure source acquisition/check never uses a hosted native compil
 compiler_hash="$(shasum -a256 "$WANG_GATE_COMPILER")"
 scratch=$(mktemp -d /tmp/wang-http-continue-gate.XXXXXX)
 trap 'rm -rf -- "$scratch"' EXIT HUP INT TERM
-mkdir "$scratch/app" "$scratch/run" "$scratch/home"
+mkdir "$scratch/app" "$scratch/run" "$scratch/home" "$scratch/git-only"
+# User permits external Git solely for exact package custody; no C toolchain in compiler PATH.
+git_path="${WANG_GATE_GIT:-$(command -v git)}"
+[[ "$git_path" == /* && -x "$git_path" ]] || { echo "configured Git unavailable" >&2; exit 2; }
+ln -s "$git_path" "$scratch/git-only/git"
+env -i PATH="$scratch/git-only" HOME="$scratch/home" GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 git --version
+shasum -a256 "$git_path"
 export WANG_HOME="$scratch/cache" GIT_TERMINAL_PROMPT=0
 cp "$script_root/tests/NativeContinueGate.wang" "$scratch/app/Main.wang"
 cat > "$scratch/app/wang.toml" <<'MANIFEST'
@@ -56,11 +62,12 @@ assert all(rows[k]["commit"]==pin for k in ("http","https"))
 assert rows["https"]["subdir"]=="https"
 PY
 lock_hash="$(shasum -a256 "$scratch/app/wang.lock")"
-env -u WANG_TLS_STATIC_ARCHIVE -u WANG_TLS_UNWIND_ARCHIVE "$WANG_GATE_COMPILER" check "$scratch/app"
 if [[ "$mode" == 0 ]]; then
- # Sources are already resolved; clean environment prevents host tool/SDK/archive fallback.
- env -i CWANG=0 PATH= HOME="$scratch/home" WANG_HOME="$scratch/cache" "$WANG_GATE_COMPILER" build-bin "$scratch/app" --backend native --no-plugins --target x86_64-unknown-linux-musl -o "$scratch/run/client"
+ # Installed typed graph checks may invoke Git for custody. Only Git is on PATH.
+ env -i CWANG=0 PATH="$scratch/git-only" HOME="$scratch/home" WANG_HOME="$scratch/cache" GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 "$WANG_GATE_COMPILER" check "$scratch/app"
+ env -i CWANG=0 PATH="$scratch/git-only" HOME="$scratch/home" WANG_HOME="$scratch/cache" GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 "$WANG_GATE_COMPILER" build-bin "$scratch/app" --backend native --no-plugins --target x86_64-unknown-linux-musl -o "$scratch/run/client"
 else
+ env -u WANG_TLS_STATIC_ARCHIVE -u WANG_TLS_UNWIND_ARCHIVE "$WANG_GATE_COMPILER" check "$scratch/app"
  echo "TRANSITIONAL ONLY: explicit CWANG=1 external archive, not stock acceptance" >&2
  CWANG=1 "$WANG_GATE_COMPILER" build-bin "$scratch/app" --backend native --no-plugins --target x86_64-unknown-linux-musl -o "$scratch/run/client"
 fi

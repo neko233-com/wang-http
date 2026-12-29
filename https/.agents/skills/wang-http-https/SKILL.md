@@ -42,3 +42,6 @@ Fresh exact v3 four-row consumer HDFS82f2e513d2583a97b26a1ff5c895c853a550765b an
 <!-- /wang-cwang-policy:v2 -->
 
 - Actual official compiler-owned stock0 direct-source TLS runtime 12/12 + 20 same-process repeats (HTTP a3198675, compiler2d636f80, ELF3424d09d, independent peer; exact hashes in README). Clean HOME/PATH, no operator archives, Linux amd64 target on ARM64 Kiri only. Separate typed installed root+HTTPS strict10/385/54 but clean PATH build fails E_GIT_PACKAGE_SCOPE cannot run Git for typed cache; do not bypass. `RunDirectStockGate.sh` optional maintainer source archive fixture, no typed-cache acceptance.
+
+- Owner permits external Git solely for package source acquisition/custody. Typed stock0 gate PATH contains only approved Git, clean HOME/isolated exact source cache; no C/compiler/provider/downloader tool, actual child PATH empty. No fallback or custody weakening.
+- Exact typed root+HTTPS stock0 build after owner Git allowance: unchanged lock fc927f2c..., strict10/385/54, byte-identical native ELF3424d09d to actual12/12 TLS peer; no repeat. Empty PATH historical failure was Git custody, not provider.
