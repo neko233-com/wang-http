@@ -128,3 +128,35 @@ Local macOS VM and native: three new cases plus 23 affected existing HTTP cases 
 Pure policy and scanner acceptance: two targeted VM/native tests and 26 affected prior local HTTP tests each.
 
 The independent [wang-http-https](https/README.md) opt-in child package now exercises these helpers with a checked TLS1.3 record transport and same-snapshot exact consumer lock. Verified Linux x64 musl native only; no default root dependency, Mac/Windows/VM/WBC TLS claim, trust bypass or plaintext fallback.
+
+## Checked service response descriptors
+
+`PrepareReply` validates the entire descriptor before `Reply` consumes the
+request handle. Invalid status, header or payload metadata produces one
+fixed 500 response (`Invalid response`), retaining the admitted request ID
+and discarding all supplied response fields. Use zero or one of `text`
+(string), `data` (JSON, including null), or `file` (nonempty trusted path);
+204/205/304 require zero payload fields. Inline serialized text is limited
+to 4 MiB UTF-8; trusted files remain streamed by the service runtime. This
+validates already-constructed data, not allocation while building it.
+
+Supplied headers are at most 120 fields, 60 KiB aggregate field bytes,
+128-byte ASCII token names and 8 KiB ASCII field values (tab permitted).
+Case-insensitive duplicates, caller framing and hop-by-hop headers are
+rejected. Exact literal names, including dots and numeric tokens, are
+retained without JSON path interpretation. Headers are detached; input
+descriptors remain untouched. Caller `Content-Encoding` cannot be combined
+with `gzip: true`. ETags must be quoted ASCII opaque tags (optional `W/`,
+maximum 1024 bytes); commas inside tags are preserved and `Vary` matches
+complete comma-delimited tokens. A conditional 304 never selects a file.
+A single header object cannot represent multiple Set-Cookie fields or other
+repeated fields; do not concatenate cookies.
+
+Wang 1.0.9 frozen Mac arm64 compiler: strict package and consumer ownership
+checks, focused server-policy VM/native 10/10 each; independent Python
+HTTP client against an ephemeral service VM 9/9 actual responses, including
+invalid descriptors sent as 500, bodyless 204/205/304, literal headers, and
+one reply per handle. Run `python3 -B integration/RunServerResponsePolicy.py`
+with `WANG_GATE_COMPILER` pointing to a service-enabled compiler. No native
+server transport, arbitrary request-body streaming, concurrent service
+load/timeout, external service or cross-platform claim in this stage.

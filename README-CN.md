@@ -82,3 +82,11 @@ Mac VM/native 各 3 个新用例及 23 个受影响旧用例通过，严格所�
 HTTPS 独立纯策略：`PrepareHttpsBytesRequest` 检查独立可信域名/IP 身份及数字 IPv4:端口（端口必须与 URL 一致），生成原始 HTTP 请求但不联网。`NewBinaryFrameScan`、`AdvanceBinaryFrame`、`FinishBinaryFrame` 共享有界报文扫描和最终校验；每条响应使用独立且单调增长的缓冲区、固定上限及 HEAD 策略。根模块仍无 TLS 依赖，策略不能替代 TLS 认证。
 
 独立的 [wang-http-https](https/README.md) 子包使用以上共享契约及同快照精确应用锁，实现原生 HTTPS TLS1.3。仅验证 Linux x64 musl 原生通道；根包不引入 TLS，拒绝不安全信任和明文回退。
+
+## 服务端响应描述校验
+
+`PrepareReply` 在 `Reply` 消耗请求句柄前统一校验描述。不合法状态、请求头控制或载荷统一返回固定 500（`Invalid response`），保留已接收请求 ID，丢弃原描述字段。`text`（字符串）、`data`（含 null）、`file`（非空可信路径）只能指定零项或一项；204/205/304 不得有载荷字段。内联文本序列化后上限 4 MiB；可信文件仍由服务运行时流式发送，不代表构造 JSON 时的分配有界。
+
+最多 120 个应用响应头、合计 60 KiB、字段名 ASCII token 128 字节、字段值 ASCII 8 KiB（允许 Tab）。拒绝不区分大小写的重复头、调用方传输定界及 hop-by-hop 字段。带点和纯数字的合法字段名按字面读取，不解释为 JSON 路径。输入描述不修改。自动 gzip 不可与调用方 Content-Encoding 并用。ETag 必须为有效引号实体标记，可带 W/，最长 1024 字节；引号内部逗号保留；Vary 按完整字段匹配。条件 304 不打开文件。单对象不支持重复 Set-Cookie 等字段。
+
+冻结 Wang 1.0.9 Mac arm64：包和调用者严格所有权检查、服务策略 VM/native 各 10/10，独立 Python 客户端对临时本地 service VM 实际 9/9 响应。执行 `WANG_GATE_COMPILER=wang python3 -B integration/RunServerResponsePolicy.py`；未声明原生服务端传输、任意请求体流式处理、高并发、外部服务或跨平台验收。

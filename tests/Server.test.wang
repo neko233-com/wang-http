@@ -85,3 +85,88 @@ fn request_and_response_setters_update_and_return_headers() {
     AssertEq(res.Headers.Get("Vary"),"Accept-Encoding");
     AssertEq(changedRes.Headers.Get("Vary"),"Accept-Encoding");
 }
+
+@Test
+fn prepared_reply_rejects_ambiguous_and_bodyless_payloads() {
+    const req = Json.Parse(r#"{"rid":7,"method":"GET"}"#);
+    const invalid: [string] = [
+        r#"{"status":200,"text":"x","data":null}"#,
+        r#"{"status":200,"file":"never-open","text":"x"}"#,
+        r#"{"status":200,"text":null}"#,
+        r#"{"status":200,"file":""}"#,
+        r#"{"status":204,"file":"never-open"}"#,
+        r#"{"status":205,"text":""}"#,
+        r#"{"status":304,"data":null}"#,
+        r#"{"status":200,"range":"bytes=1-3"}"#,
+        r#"{"status":200,"gzip":"true"}"#,
+        r#"{"status":200,"headers":{"ETag":"malformed"}}"#,
+        r#"{"status":200,"etag":"\"a\"","headers":{"eTAG":"\"b\""}}"#
+    ];
+    for i in 0..invalid.Len() {
+        const response = http.PrepareReply(req,Json.Parse(invalid.Get(i)));
+        AssertEq(Json.AsI64(Json.Get(response,"rid")),7);
+        AssertEq(Json.AsI64(Json.Get(response,"status")),500);
+        AssertEq(Json.AsString(Json.Get(response,"text")),"Invalid response");
+        Assert(!Json.Has(response,"file"));
+    }
+    const allowed: [int64] = [204,205,304];
+    for i in 0..allowed.Len() {
+        const res = Json.Object();
+        Json.Set(res,"status",Json.FromI64(allowed.Get(i)));
+        const prepared = http.PrepareReply(req,res);
+        AssertEq(Json.AsI64(Json.Get(prepared,"status")),allowed.Get(i));
+        Assert(!Json.Has(prepared,"text"));
+        Assert(!Json.Has(prepared,"file"));
+    }
+    const arbitrary = http.PrepareReply(req,Json.Parse(r#"{"status":200,"data":null}"#));
+    AssertEq(Json.AsString(Json.Get(arbitrary,"text")),"null");
+}
+
+@Test
+fn prepared_reply_exact_headers_and_transport_limits() {
+    const req = Json.Parse(r#"{"rid":7,"method":"GET"}"#);
+    const invalid: [string] = [
+        r#"{"status":200,"headers":{"X-Test":"a","x-test":"b"}}"#,
+        r#"{"status":200,"headers":{"X-Test":"\u0001"}}"#,
+        r#"{"status":200,"headers":{"X[Test]":"a"}}"#,
+        r#"{"status":200,"headers":{"X-Test":123}}"#,
+        r#"{"status":200,"headers":{"X-Test":"中"}}"#,
+        r#"{"status":200,"headers":{"Connection":"upgrade"}}"#,
+        r#"{"status":200,"headers":{"Transfer-Encoding":"chunked"}}"#,
+        r#"{"status":200,"headers":{"Content-Length":"0"}}"#,
+        r#"{"status":200,"headers":{"Trailer":"X-Test"}}"#,
+        r#"{"status":200,"file":"never-open","headers":{"Content-Range":"bytes 1-2/3"}}"#,
+        r#"{"status":200,"gzip":true,"headers":{"Content-Encoding":"gzip"}}"#
+    ];
+    for i in 0..invalid.Len() { AssertEq(Json.AsI64(Json.Get(http.PrepareReply(req,Json.Parse(invalid.Get(i))),"status")),500); }
+    const exact = Json.Parse(r#"{"status":200,"headers":{"X.One":"literal","123":"number","X":"isolated"},"text":"ok"}"#);
+    const before = Json.Stringify(exact);
+    const prepared = http.PrepareReply(req,exact);
+    AssertEq(Json.AsI64(Json.Get(prepared,"status")),200);
+    const headers = Json.Stringify(Json.Get(prepared,"headers"));
+    Assert(headers.Contains(r#""X.One":"literal""#));
+    Assert(headers.Contains(r#""123":"number""#));
+    AssertEq(Json.Stringify(exact),before);
+    const over = Json.Parse(r#"{"status":200,"headers":{}}"#);
+    const fields = Json.Object();
+    for i in 0..121 { Json.Put(fields,"X-"+ToString(i),Json.FromString("a")); }
+    Json.Set(over,"headers",fields);
+    AssertEq(Json.AsI64(Json.Get(http.PrepareReply(req,over),"status")),500);
+}
+
+@Test
+fn prepared_reply_exact_etag_and_vary() {
+    const req = Json.Parse(r#"{"rid":7,"method":"GET","headers":{"if-none-match":"W/\"comma,value\"","accept-encoding":"gzip"}}"#);
+    const res = Json.Parse(r#"{"status":200,"file":"never-open","etag":"\"comma,value\"","headers":{"vary":"X-Accept-Encoding-Policy","accept-ranges":"none"},"gzip":true}"#);
+    const cached = http.PrepareReply(req,res);
+    AssertEq(Json.AsI64(Json.Get(cached,"status")),304);
+    Assert(!Json.Has(cached,"file"));
+    AssertEq(Json.AsString(Json.Get(cached,"headers.vary")),"X-Accept-Encoding-Policy, Accept-Encoding");
+    Json.Set(req,"headers.if-none-match",Json.FromString(r#"W/"comma,value", malformed"#));
+    const notCached = http.PrepareReply(req,res);
+    AssertEq(Json.AsI64(Json.Get(notCached,"status")),200);
+    AssertEq(Json.AsString(Json.Get(notCached,"headers.Accept-Ranges")),"bytes");
+    Assert(!Json.Has(notCached,"headers.accept-ranges"));
+    Json.Set(req,"headers.if-none-match",Json.FromString(r#""other", "comma,value""#));
+    AssertEq(Json.AsI64(Json.Get(http.PrepareReply(req,res),"status")),304);
+}

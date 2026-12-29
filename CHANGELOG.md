@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Validate service replies before consuming request handles: strict payload exclusivity, bodyless status rules, exact bounded header keys, deterministic 500 fallback, and correct quoted ETag/Vary negotiation. Independent loopback service VM proof.
+- 服务端响应描述先校验再消耗请求句柄；拒绝歧义载荷、无正文状态载荷以及不安全响应头，固定 500；修正 ETag/Vary。
+
 - Reject outbound injection and ambiguous headers before connection, only follow same-origin redirects to protect credentials and request payloads, and reject payload on bodyless responses.
 - 拒绝出站注入及歧义报文头；只跟随同源重定向，避免泄漏凭证或正文。无正文状态禁止载荷。
 

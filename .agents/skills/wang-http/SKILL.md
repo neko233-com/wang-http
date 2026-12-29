@@ -17,10 +17,11 @@ Use the exact package API, not a guessed standard-library equivalent.
 
 ## Choose the API
 
-`NewRequest`, `RenderRequest`, `FetchBounded`, `ParseResponse`, `Listen`, `Reply`, `FetchBytesBounded`, `ParseResponseBytes`, `PrepareHttpsBytesRequest`, `NewBinaryFrameScan`, `AdvanceBinaryFrame`, `FinishBinaryFrame`
+`NewRequest`, `RenderRequest`, `FetchBounded`, `ParseResponse`, `Listen`, `PrepareReply`, `Reply`, `FetchBytesBounded`, `ParseResponseBytes`, `PrepareHttpsBytesRequest`, `NewBinaryFrameScan`, `AdvanceBinaryFrame`, `FinishBinaryFrame`
 
 - Prefer FetchBounded for exact separately trusted IPv4 with total transport deadline, wire caps and no redirect. Check TransportOk versus HTTP status and UnknownOutcome.
 - Use caller-owned local socket fixtures for framing and server tests.
+- PrepareReply validates response payload exclusivity, no-body statuses 204/205/304, exact case-insensitive header policy and ≤4 MiB inline body before consuming the request; malformed descriptors become a fixed 500 without original fields. Trusted file paths only, no user-controlled descriptors. Use `WANG_GATE_COMPILER=wang python3 -B integration/RunServerResponsePolicy.py` for the independent ephemeral local service VM proof.
 - For binary bodies use FetchBytesBounded and owned Response.Body bytes; known fixed/chunked responses complete before EOF and the connection closes. ParseResponseBytes validates an already complete binary message.
 - For verified TLS1.3 use the separate https subpackage (see https/README.md and https/.agents/skills/wang-http-https/SKILL.md); pure root helpers do not authenticate peers. Install child and root at one exact application v3 snapshot.
 

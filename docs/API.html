@@ -31,7 +31,7 @@
 <article id="MatchRoute"><h2><code>pub fn MatchRoute(req: json, pattern: string) -&gt; json</code></h2><p lang="en">Match a service request path to a route pattern.</p><p lang="zh">匹配服务请求路径与路由模式。</p></article>
 <article id="ReadJson"><h2><code>pub fn ReadJson(req: json, limit: int64) -&gt; json</code></h2><p lang="en">Read and bound a service JSON body.</p><p lang="zh">读取并限制服务 JSON 正文大小。</p></article>
 <article id="Multipart"><h2><code>pub fn Multipart(req: json, dir: string, maxFiles: int64, maxBytes: int64) -&gt; json</code></h2><p lang="en">Read multipart into an authorized dedicated directory.</p><p lang="zh">将 multipart 写入已授权专属目录。</p></article>
-<article id="PrepareReply"><h2><code>pub fn PrepareReply(req: json, res: json) -&gt; json</code></h2><p lang="en">Prepare response descriptor without sending.</p><p lang="zh">准备响应描述但不发送。</p></article>
+<article id="PrepareReply"><h2><code>pub fn PrepareReply(req: json, res: json) -&gt; json</code></h2><p lang="en">Prepare an exact bounded response or a fixed 500 descriptor before sending.</p><p lang="zh">发送前校验有界响应描述，非法时返回固定 500。</p></article>
 <article id="Reply"><h2><code>pub fn Reply(req: json, res: json) -&gt; json</code></h2><p lang="en">Submit one prepared service response.</p><p lang="zh">发送一次准备好的服务响应。</p></article>
 <article id="Static"><h2><code>pub fn Static(req: json, root: string) -&gt; json</code></h2><p lang="en">Construct an authorized static-file response descriptor.</p><p lang="zh">创建已授权静态文件响应描述。</p></article>
 </body></html>

@@ -992,7 +992,7 @@ pub fn ReadJson(req: json, limit: int64) -> json { return transport.ReadJson(req
 pub fn Multipart(req: json, dir: string, maxFiles: int64, maxBytes: int64) -> json {
     return transport.Multipart(req, dir, maxFiles, maxBytes);
 }
-// @api Prepare response descriptor without sending. | 准备响应描述但不发送。
+// @api Prepare an exact bounded response or a fixed 500 descriptor before sending. | 发送前校验有界响应描述，非法时返回固定 500。
 pub fn PrepareReply(req: json, res: json) -> json { return transport.PrepareReply(req, res); }
 // @api Submit one prepared service response. | 发送一次准备好的服务响应。
 pub fn Reply(req: json, res: json) -> json { return transport.Reply(req, res); }
