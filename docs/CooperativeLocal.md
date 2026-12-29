@@ -82,3 +82,12 @@ external compiler/SDK/archive, no TLS/credentials, no paid calls. Actual
 coroutine-first ADK requires a verified await-ready primitive and
 suspension-safe owned provider state, then integration with the verified
 TLS provider; do not silently substitute this local driver.
+
+Retry metadata prerequisite: the shared bounded parser now preserves one raw
+case-insensitive Retry-After field (including delta-seconds and HTTP-date;
+syntax/meaning belongs to caller policy), rejects duplicates even equal,
+forbids it in chunk trailers and interim100. Exact new standalone
+`tests/RetryAfterMetadata.test.wang` actual VM/native1/1 on b0b70e53. This
+does not implement automatic retry or imply an async timer; absent, malformed,
+unsupported or out-of-budget metadata and uncertain POST need explicit
+caller policy; never shorten a peer delay or replay unknown outcome.

@@ -1,0 +1,22 @@
+import "../src/lib.wang" as http;
+@Test
+fn RetryAfterSingularAndNoTrailerOverride(){
+ for value in ["0","60","Wed, 21 Oct 2015 07:28:00 GMT","unsupported-value",""]{
+   const raw=("HTTP/1.1 429 Too Many Requests\r\nRetry-After: "+value+"\r\nContent-Length: 2\r\n\r\nok").AsBytes();
+   const result=http.FinishBinaryFrame(raw,false);Assert(result.TransportOk);Assert(!result.UnknownOutcome);
+   AssertEq(result.Response.Status,429);Assert(result.Response.Headers.Has("retry-after"));AssertEq(result.Response.Headers.Get("retry-after"),value);
+ }
+ for raw in [
+  "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 1\r\nrEtRy-AfTeR: 2\r\nContent-Length: 2\r\n\r\nok",
+  "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 1\r\nretry-after: 1\r\nContent-Length: 2\r\n\r\nok",
+  "HTTP/1.1 429 Too Many Requests\r\nRetry-After : 1\r\nContent-Length: 2\r\n\r\nok",
+  "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 1\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\nretry-after: 2\r\n\r\n",
+  "HTTP/1.1 429 Too Many Requests\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\nRetry-After: 1\r\n\r\n"
+ ]{
+   const result=http.FinishBinaryFrame(raw.AsBytes(),false);Assert(!result.TransportOk);Assert(result.UnknownOutcome);AssertEq(result.Response.Body.Len(),0);
+ }
+ const validTrailer=http.FinishBinaryFrame("HTTP/1.1 429 Too Many Requests\r\nRetry-After: 1\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\nX-Trace: yes\r\n\r\n".AsBytes(),false);
+ Assert(validTrailer.TransportOk);AssertEq(validTrailer.Response.Headers.Get("retry-after"),"1");
+ const interim=http.FinishPutContinueFrame("HTTP/1.1 100 Continue\r\nRetry-After: 1\r\n\r\nHTTP/1.1 429 Too Many Requests\r\nRetry-After: 2\r\nContent-Length: 2\r\n\r\nok".AsBytes());
+ Assert(!interim.TransportOk);Assert(interim.UnknownOutcome);AssertEq(interim.Response.Body.Len(),0);
+}

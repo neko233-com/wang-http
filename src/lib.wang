@@ -406,7 +406,7 @@ fn DecodeChunked(body: bytes) -> ChunkResult {
                 if (colon <= 0) { return BadChunk(); }
                 var rawName = line.Substr(0, colon);
                 var name = rawName.ToLower();
-                if (!IsHeaderName(rawName) || name == "content-length" || name == "transfer-encoding" || name == "content-type" || name == "content-encoding" || !ValidFieldValue(line.Substr(colon + 1, line.Len() - colon - 1))) { return BadChunk(); }
+                if (!IsHeaderName(rawName) || name == "content-length" || name == "transfer-encoding" || name == "content-type" || name == "content-encoding" || name == "retry-after" || !ValidFieldValue(line.Substr(colon + 1, line.Len() - colon - 1))) { return BadChunk(); }
                 pos = trailerEnd + 2;
             }
             return BadChunk();
@@ -470,7 +470,7 @@ fn ParseResponseBytesInternal(data: bytes, headOnly: bool) -> BinaryFetchRespons
         value = value.Trim();
         // Representation metadata and range/entity/location identity are
         // singular in this bounded map. Never silently retain a duplicate.
-        if ((name == "content-range" || name == "etag" || name == "location" || name == "content-type" || name == "content-encoding") && headers.Has(name)) {
+        if ((name == "content-range" || name == "etag" || name == "location" || name == "content-type" || name == "content-encoding" || name == "retry-after") && headers.Has(name)) {
             return BadBinaryResponse(code, headers, "duplicate singular response header");
         }
         if (name == "content-length") {
@@ -608,7 +608,7 @@ fn BoundedBinaryFailure(code:string,uncertain:bool) -> BoundedBinaryFetchResult 
 fn validContinueHead(data:bytes)->bool{
     if(data.Len()<4||data.Len()>4096){return false;}const response=ParseResponseBytesInternal(data,true);if(response.Error!=""||response.Status!=100){return false;}
     const text=data.Slice(0,data.Len()-4).AsString();const lines=text.Split("\r\n");if(lines.Len()<1||!lines.Get(0).StartsWith("HTTP/1.1 100")){return false;}const names:Map<string,bool> = Map.New();
-    for i in 1..lines.Len(){const line=lines.Get(i);const colon=line.IndexOf(":");if(colon<=0){return false;}const name=line.Substr(0,colon).ToLower();if(names.Has(name)||name=="content-length"||name=="transfer-encoding"||name=="trailer"||name=="upgrade"||name=="connection"||name=="location"||name=="authorization"||name=="set-cookie"){return false;}names.Set(name,true);}
+    for i in 1..lines.Len(){const line=lines.Get(i);const colon=line.IndexOf(":");if(colon<=0){return false;}const name=line.Substr(0,colon).ToLower();if(names.Has(name)||name=="content-length"||name=="transfer-encoding"||name=="trailer"||name=="upgrade"||name=="connection"||name=="location"||name=="authorization"||name=="set-cookie"||name=="retry-after"){return false;}names.Set(name,true);}
     return true;
 }
 // Incremental wire boundary scanner. Never interprets chunk data as line data.
