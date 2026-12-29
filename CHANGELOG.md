@@ -26,3 +26,5 @@
 - Native opt-in fixed-length HTTPS PUT owner streams bounded windows under
   one deadline, rejects short/excess and closes on cancellation/failure.
   独立TLS原生固定长度PUT拥有者，单截止及有界窗口，短/超/取消失败关闭。
+
+- Optional loopback PUT-only 100 Continue framing; duplicate singular Location rejected; split-byte parser and independent wire tests actual 10/10 VM/native, binary framing regression 4/4 each.

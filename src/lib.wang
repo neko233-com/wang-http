@@ -468,9 +468,9 @@ fn ParseResponseBytesInternal(data: bytes, headOnly: bool) -> BinaryFetchRespons
         var value = line.Substr(colon + 1, line.Len() - colon - 1);
         if (!IsHeaderName(rawName) || !ValidFieldValue(value)) { return BadBinaryResponse(code, headers, "bad header"); }
         value = value.Trim();
-        // A range response and entity identity are singular fields. Preserve
+        // A range response, entity identity or location is singular. Preserve
         // fail-closed callers rather than silently retaining a second value.
-        if ((name == "content-range" || name == "etag") && headers.Has(name)) {
+        if ((name == "content-range" || name == "etag" || name == "location") && headers.Has(name)) {
             return BadBinaryResponse(code, headers, "duplicate singular response header");
         }
         if (name == "content-length") {
@@ -603,26 +603,39 @@ pub class BoundedBinaryFetchResult { TransportOk:bool; UnknownOutcome:bool; Resp
 fn BoundedBinaryFailure(code:string,uncertain:bool) -> BoundedBinaryFetchResult {
     return new BoundedBinaryFetchResult { TransportOk:false, UnknownOutcome:uncertain, Response:BadBinaryResponse(0,Map.New(),code) };
 }
+// Narrow opt-in PUT interim: at most one HTTP/1.1 100, no body/framing,
+// no duplicate header aliases or switching/redirect/security headers.
+fn validContinueHead(data:bytes)->bool{
+    if(data.Len()<4||data.Len()>4096){return false;}const response=ParseResponseBytesInternal(data,true);if(response.Error!=""||response.Status!=100){return false;}
+    const text=data.Slice(0,data.Len()-4).AsString();const lines=text.Split("\r\n");if(lines.Len()<1||!lines.Get(0).StartsWith("HTTP/1.1 100")){return false;}const names:Map<string,bool> = Map.New();
+    for i in 1..lines.Len(){const line=lines.Get(i);const colon=line.IndexOf(":");if(colon<=0){return false;}const name=line.Substr(0,colon).ToLower();if(names.Has(name)||name=="content-length"||name=="transfer-encoding"||name=="trailer"||name=="upgrade"||name=="connection"||name=="location"||name=="authorization"||name=="set-cookie"){return false;}names.Set(name,true);}
+    return true;
+}
 // Incremental wire boundary scanner. Never interprets chunk data as line data.
 // Final strict decoder validates the complete envelope before publishing body.
 pub class FrameScan {
     HeadEnd:int32; HeadScan:int32; Mode:int32; Expected:int64;
     Offset:int32; Scan:int32; ChunkSize:int32; Error:string;
-    LastUsed:int32; Limit:int32; HeadOnly:bool;
+    LastUsed:int32; Limit:int32; HeadOnly:bool; FinalStart:int32; AllowContinue:bool; SawContinue:bool;
     fn Advance(data:bytes,used:int32,limit:int32,headOnly:bool) -> bool {
         if (self.Error!="") { return false; }
-        if (used<self.LastUsed || limit<1 || limit>4194304 || used>limit || used>data.Len() || self.HeadScan<0 || self.HeadScan>used || self.Offset<0 || self.Offset>used || self.Scan<0 || self.Scan>used || (self.Limit!=0 && (self.Limit!=limit || self.HeadOnly!=headOnly))) { self.Error="invalid scan window"; return false; }
+        if (used<self.LastUsed || limit<1 || limit>4194304 || used>limit || used>data.Len() || self.FinalStart<0 || self.FinalStart>used || self.HeadScan<self.FinalStart || self.HeadScan>used || self.Offset<0 || self.Offset>used || self.Scan<0 || self.Scan>used || (self.Limit!=0 && (self.Limit!=limit || self.HeadOnly!=headOnly))) { self.Error="invalid scan window"; return false; }
         self.LastUsed=used; self.Limit=limit; self.HeadOnly=headOnly;
-        if (self.HeadEnd<0) {
-            while (self.HeadScan+3<used && self.HeadScan<=65536) {
+        while (self.HeadEnd<0) {
+            while (self.HeadScan+3<used && self.HeadScan-self.FinalStart<=65536) {
                 var pos=self.HeadScan;
                 if (data[pos]==13 && data[pos+1]==10 && data[pos+2]==13 && data[pos+3]==10) { self.HeadEnd=pos+4; break; }
                 self.HeadScan+=1;
             }
-            if (self.HeadEnd<0) { if (self.HeadScan>65536) { self.Error="headers too large"; } return false; }
-            var head=ParseResponseBytesInternal(data.Slice(0,self.HeadEnd),true);
+            if (self.HeadEnd<0) { if (self.HeadScan-self.FinalStart>65536) { self.Error="headers too large"; } return false; }
+            const headBytes=data.Slice(self.FinalStart,self.HeadEnd);
+            var head=ParseResponseBytesInternal(headBytes,true);
             if (head.Error!="") { self.Error=head.Error; return false; }
-            if (head.Status<200) { self.Error="missing final response"; return false; }
+            if (head.Status<200) {
+                if(!self.AllowContinue){self.Error="missing final response";return false;}
+                if(self.SawContinue||headOnly||head.Status!=100||!validContinueHead(headBytes)){self.Error="unexpected or malformed interim response";return false;}
+                self.SawContinue=true;self.FinalStart=self.HeadEnd;self.HeadScan=self.FinalStart;self.HeadEnd=-1;continue;
+            }
             if (headOnly || head.Status==204 || head.Status==304) { self.Expected=self.HeadEnd; self.Mode=1; }
             else if (head.Headers.Has("content-length")) {
                 var length=DecimalSize(head.Headers.Get("content-length"),limit);
@@ -660,7 +673,9 @@ pub class FrameScan {
     }
 }
 // @api Create a fresh incremental scanner per bounded HTTP response. | 为单条有界 HTTP 响应创建增量扫描器。
-pub fn NewBinaryFrameScan() -> FrameScan { return new FrameScan { HeadEnd:-1, HeadScan:0, Mode:0, Expected:-1, Offset:0, Scan:0, ChunkSize:0, Error:"", LastUsed:0, Limit:0, HeadOnly:false }; }
+pub fn NewBinaryFrameScan() -> FrameScan { return new FrameScan { HeadEnd:-1, HeadScan:0, Mode:0, Expected:-1, Offset:0, Scan:0, ChunkSize:0, Error:"", LastUsed:0, Limit:0, HeadOnly:false, FinalStart:0, AllowContinue:false, SawContinue:false }; }
+// @api Create opt-in PUT scanner allowing exactly one strict bodyless 100 interim. | 创建PUT专用扫描器，仅允许一个严格无正文100中间响应。
+pub fn NewPutContinueFrameScan()->FrameScan{return new FrameScan{HeadEnd:-1,HeadScan:0,Mode:0,Expected:-1,Offset:0,Scan:0,ChunkSize:0,Error:"",LastUsed:0,Limit:0,HeadOnly:false,FinalStart:0,AllowContinue:true,SawContinue:false};}
 // @api Scan a monotonic received prefix; complete true, or inspect scanner Error. | 扫描单调递增的接收前缀，完成返回真或检查 Error。
 pub fn AdvanceBinaryFrame(scanner:FrameScan,data:bytes,used:int32,limit:int32,headOnly:bool) -> bool {
     return scanner.Advance(data,used,limit,headOnly);
@@ -673,6 +688,13 @@ pub fn FinishBinaryFrame(data:bytes,headOnly:bool) -> BoundedBinaryFetchResult {
         return new BoundedBinaryFetchResult { TransportOk:false, UnknownOutcome:true, Response:BadBinaryResponse(parsed.Status,parsed.Headers,error) };
     }
     return new BoundedBinaryFetchResult { TransportOk:true, UnknownOutcome:false, Response:parsed };
+}
+// @api Finalize one opt-in PUT response, optionally preceded by one strict 100. | 完成PUT专用响应，可有一个严格100前缀。
+pub fn FinishPutContinueFrame(data:bytes)->BoundedBinaryFetchResult{
+    if(data.Len()>4194304){return BoundedBinaryFailure("response limit",true);}var cut:int32=-1;for i in 0..data.Len(){if(i>65536||i+3>=data.Len()){break;}if(data[i]==13&&data[i+1]==10&&data[i+2]==13&&data[i+3]==10){cut=i+4;break;}}
+    if(cut<0){return BoundedBinaryFailure("malformed response",true);}const first=data.Slice(0,cut);const head=ParseResponseBytesInternal(first,true);
+    if(head.Error!=""){return BoundedBinaryFailure(head.Error,true);}if(head.Status==100){if(!validContinueHead(first)||cut>=data.Len()){return BoundedBinaryFailure("invalid or incomplete 100 interim",true);}return FinishBinaryFrame(data.Slice(cut,data.Len()),false);}
+    return FinishBinaryFrame(data,false);
 }
 pub class PreparedBinaryRequest { Ok:bool; Error:string; Wire:bytes; Endpoint:string; }
 fn BadPreparedRequest(error:string) -> PreparedBinaryRequest {
@@ -725,7 +747,7 @@ fn PrepareBinaryRequest(method:string,url:string,headers:Map<string,string>,body
 pub fn PrepareHttpsBytesRequest(method:string,url:string,headers:Map<string,string>,body:bytes,allowedEndpoint:string,trustedName:string) -> PreparedBinaryRequest {
     return PrepareBinaryRequest(method,url,headers,body,allowedEndpoint,trustedName,true);
 }
-fn FetchBytesInternal(method:string,url:string,headers:Map<string,string>,body:bytes,allowedEndpoint:string,timeoutMs:int32,maxResponseBytes:int32,early:bool) -> BoundedBinaryFetchResult {
+fn FetchBytesInternal(method:string,url:string,headers:Map<string,string>,body:bytes,allowedEndpoint:string,timeoutMs:int32,maxResponseBytes:int32,early:bool,putContinue:bool) -> BoundedBinaryFetchResult {
     if (timeoutMs<1 || timeoutMs>60000 || maxResponseBytes<1 || maxResponseBytes>4194304) { return BoundedBinaryFailure("invalid limits",false); }
     var prepared=PrepareBinaryRequest(method,url,headers,body,allowedEndpoint,"",false);
     if (!prepared.Ok) { return BoundedBinaryFailure(prepared.Error,false); }
@@ -750,7 +772,7 @@ fn FetchBytesInternal(method:string,url:string,headers:Map<string,string>,body:b
     var received:int32=0;
     var eof=false;
     var complete=false;
-    var framing=NewBinaryFrameScan();
+    var framing=NewBinaryFrameScan();if(putContinue){framing=NewPutContinueFrameScan();}
     const headOnly=method.ToUpper()=="HEAD";
     while (received<data.Len() && Time.NowUs()<deadline) {
         var count=Net.TryTcpRecvInto(handle,data,received,data.Len()-received);
@@ -783,16 +805,22 @@ fn FetchBytesInternal(method:string,url:string,headers:Map<string,string>,body:b
     if (!eof && !complete) { return BoundedBinaryFailure(FetchError(deadline,"receive failed"),true); }
     var raw=data.Slice(0,received);
     if (!early && !utf8.valid(raw)) { return BoundedBinaryFailure("invalid utf8 response",true); }
+    if(putContinue){return FinishPutContinueFrame(raw);}
     return FinishBinaryFrame(raw,headOnly);
 }
 
 // @api Perform one bounded raw binary request to a trusted literal IPv4 endpoint. | 向受信任的 IPv4 端点发送一次有界二进制请求。
 pub fn FetchBytesBounded(method:string,url:string,headers:Map<string,string>,body:bytes,allowedEndpoint:string,timeoutMs:int32,maxResponseBytes:int32) -> BoundedBinaryFetchResult {
-    return FetchBytesInternal(method,url,headers,body,allowedEndpoint,timeoutMs,maxResponseBytes,true);
+    return FetchBytesInternal(method,url,headers,body,allowedEndpoint,timeoutMs,maxResponseBytes,true,false);
+}
+// @api Explicit synthetic loopback PUT allowing one strict bodyless HTTP100 before final response, no replay. | 显式合成回环PUT允许一个严格无正文HTTP100后最终响应，无重放。
+pub fn FetchPutBytesWithContinueLocal(url:string,headers:Map<string,string>,body:bytes,allowedEndpoint:string,timeoutMs:int32,maxResponseBytes:int32)->BoundedBinaryFetchResult{
+    if(!allowedEndpoint.StartsWith("127.0.0.1:")){return BoundedBinaryFailure("loopback PUT only",false);}
+    return FetchBytesInternal("PUT",url,headers,body,allowedEndpoint,timeoutMs,maxResponseBytes,true,true);
 }
 // @api Perform one HTTP request to an exact trusted IPv4 endpoint with bounded bytes and a transport deadline; no redirects. | 仅访问调用方信任的精确 IPv4 地址，限制报文字节和传输时间，不自动重定向。
 pub fn FetchBounded(method:string,url:string,headers:Map<string,string>,body:string,allowedEndpoint:string,timeoutMs:int32,maxResponseBytes:int32) -> BoundedFetchResult {
-    var result=FetchBytesInternal(method,url,headers,body.AsBytes(),allowedEndpoint,timeoutMs,maxResponseBytes,false);
+    var result=FetchBytesInternal(method,url,headers,body.AsBytes(),allowedEndpoint,timeoutMs,maxResponseBytes,false,false);
     if (!result.TransportOk) { return new BoundedFetchResult { TransportOk:false, UnknownOutcome:result.UnknownOutcome, Response:BadResponse(result.Response.Status,result.Response.Headers,result.Response.Error) }; }
     if (!utf8.valid(result.Response.Body)) { return BoundedFailure("invalid utf8 response",true); }
     var response=new FetchResult { Ok:result.Response.Ok, Status:result.Response.Status, Headers:CopyHeaders(result.Response.Headers), Body:result.Response.Body.AsString(), Error:"" };
