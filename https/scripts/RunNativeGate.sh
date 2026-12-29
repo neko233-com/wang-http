@@ -23,7 +23,7 @@ entry = "Main.wang"
 https = { git_package = { origin = "https://github.com/neko233-com/wang-http", branch = "main", subdir = "https" } }
 MANIFEST
 cd "$scratch/app"
-"$scratch/wang" get . --install https --commit "$pin"
+"$scratch/wang" get . --install https --commit "$pin" --reachable
 python3 -B -c 'import sys,tomllib; o=tomllib.load(open("wang.lock","rb")); rows={r["name"]:r for r in o["packages"]}; assert o["version"]==3 and set(rows)=={"http","https"} and rows["https"]["subdir"]=="https" and all(r["commit"]==sys.argv[1] and r["git"]=="https://github.com/neko233-com/wang-http" for r in rows.values()); print("exact same-snapshot root+https application lock",sys.argv[1])' "$pin"
 "$scratch/wang" check --ownership
 CC_x86_64_unknown_linux_musl="$tlsdir/cc-musl" AR_x86_64_unknown_linux_musl="$tlsdir/ar-musl" \
