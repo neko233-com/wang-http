@@ -104,3 +104,5 @@ Host/Content-Length、独立可信名称/数字端点，拒绝TE/Trailer/Expect/
 根包整正文请求上限不变；非真实服务或其他原生平台验收。
 
 可选 FetchPutBytesWithContinueLocal 仅限回环 PUT，允许严格无正文的一次 HTTP/1.1 100 Continue 后接最终响应；不暴露临时头，拒绝重复临时响应、CL/TE、101/103、缺失最终响应、重复 Location。不会注入 Expect、跟随重定向或重试，也不支持新增远程明文能力。独立回环 VM/原生各 10/10，普通 Fetch 仍拒绝临时响应。
+
+受限 HTTP 二进制响应解析器新增严格表示元数据约束：大小写不敏感的 `Content-Type`、`Content-Encoding` 重复（即使相同）拒绝，chunk trailer 中这两项亦拒绝；合法单头和普通 trailer 保持兼容。失败无正文，已派发结果不确定时不得自动重放。定向 strict VM/native stock0 新测试各1/1、相邻4/4；旧编译器 f7ccb924 WBC 编码未派发即 E_VIRTUAL_SIGNATURE，在原公开418e0f6未修改 HttpsPolicy 也同样失败（0/2），不宣称 WBC 通过。

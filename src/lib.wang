@@ -406,7 +406,7 @@ fn DecodeChunked(body: bytes) -> ChunkResult {
                 if (colon <= 0) { return BadChunk(); }
                 var rawName = line.Substr(0, colon);
                 var name = rawName.ToLower();
-                if (!IsHeaderName(rawName) || name == "content-length" || name == "transfer-encoding" || !ValidFieldValue(line.Substr(colon + 1, line.Len() - colon - 1))) { return BadChunk(); }
+                if (!IsHeaderName(rawName) || name == "content-length" || name == "transfer-encoding" || name == "content-type" || name == "content-encoding" || !ValidFieldValue(line.Substr(colon + 1, line.Len() - colon - 1))) { return BadChunk(); }
                 pos = trailerEnd + 2;
             }
             return BadChunk();
@@ -468,9 +468,9 @@ fn ParseResponseBytesInternal(data: bytes, headOnly: bool) -> BinaryFetchRespons
         var value = line.Substr(colon + 1, line.Len() - colon - 1);
         if (!IsHeaderName(rawName) || !ValidFieldValue(value)) { return BadBinaryResponse(code, headers, "bad header"); }
         value = value.Trim();
-        // A range response, entity identity or location is singular. Preserve
-        // fail-closed callers rather than silently retaining a second value.
-        if ((name == "content-range" || name == "etag" || name == "location") && headers.Has(name)) {
+        // Representation metadata and range/entity/location identity are
+        // singular in this bounded map. Never silently retain a duplicate.
+        if ((name == "content-range" || name == "etag" || name == "location" || name == "content-type" || name == "content-encoding") && headers.Has(name)) {
             return BadBinaryResponse(code, headers, "duplicate singular response header");
         }
         if (name == "content-length") {

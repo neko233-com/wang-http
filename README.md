@@ -193,3 +193,18 @@ explicit bounded windows and one deadline, actual Linux x64 TLS1.3 synthetic
 unchanged. No remote live service or other native platform claim.
 
 Optional loopback PUT permits one bodyless HTTP/1.1 100 Continue before a strictly framed final response via FetchPutBytesWithContinueLocal. Interim headers are not returned; duplicate interim, CL/TE, 101/103, missing final, duplicate final Location fail closed. No Expect injection, redirect, replay or remote plaintext capability. Actual independent synthetic loopback 10/10 VM and native; ordinary fetch still rejects interim.
+
+### Representation metadata hardening
+
+The shared bounded binary HTTP response parser now refuses duplicate
+case-insensitive `Content-Type` and `Content-Encoding` (even identical values)
+rather than flattening ambiguity into a single map entry. These two fields are
+also refused in chunk trailers: they cannot change representation semantics
+after the body. A single valid header and unrelated ordinary trailers still
+work. Malformed metadata/framing returns no body; a completed dispatch with
+invalid response remains unknown and must not be automatically replayed.
+Targeted `RepresentationMetadata.test.wang`: strict ownership and VM/native
+stock0 1/1 each; adjacent `BinaryFetch.test.wang` 4/4 each on compiler
+f7ccb924. On that older compiler, WBC encoding fails before dispatch with
+`E_VIRTUAL_SIGNATURE` both on the new test and unchanged public 418e0f6
+`HttpsPolicy.test.wang` (0/2); no WBC acceptance claimed for this parser.
