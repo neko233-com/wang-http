@@ -61,3 +61,13 @@ write and construction rejected; reflection enumeration hides pipe.
 compiler/TLS archives, two idle Kiri checks, only synthetic data.
 No real service, full large-body performance, Windows/macOS TLS or HTTP2/3.
 [English API](docs/api/en/index.html) | [中文API](docs/api/zh-CN/index.html)
+
+Exact public `ec19cda03c975cf88c085ef19447426253bcdcb7` root+HTTPS
+acquired in fresh v3 four-row consumer with S3 source ee0843d root+HTTPS.
+Strict12 modules/482 functions/75 structs; actual VM no-network preflight.
+Lock unchanged SHA256
+`ca082216f73545c5d8c29b5b3940485448320063733a13a26b1c79eb5abb8dca`.
+Installed HTTP child API20 entries/10 reviewed matches direct entries and
+deterministic EN/ZH Check; provenance inventory SHA256
+`dd667694117e22fbfe8ce95145c44ea04f06a20d2db3fbd9f2558d34d0e729c9`.
+1.6MiB owned cold scratch cleaned; native14/14 separate source proof above.
