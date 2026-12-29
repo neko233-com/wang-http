@@ -59,7 +59,7 @@ The last command uses an ephemeral loopback listener and a project-local scratch
 
 `ParseResponse` and `Fetch` accept one HTTP/1.0 or HTTP/1.1 text response, up to 4 MiB total and 64 KiB of headers. Malformed status/header fields, invalid or conflicting `Content-Length`, transfer encodings other than a single `chunked`, simultaneous length/chunk framing, incomplete chunks, missing zero-chunk/trailer terminators and bytes after the final chunk are rejected. Equal repeated lengths are allowed; valid trailers are checked but not returned. Sizes count UTF-8 bytes, not characters. A rejected response has empty `Body`, `Ok=false` and an error code. HEAD fetches and bodyless statuses require no payload. HTTP interim responses, upgrades, binary body streaming, TLS, and indefinite connection reuse are not implemented. This text transport has not been validated for UTF-8 scalars split across separate socket reads.
 
-[Generated bilingual API reference](docs/API.html) covers all 39 public functions and methods of the main module. Regenerate from source with `wang run tools/GenerateApi.wang` in the repository root.
+[Generated bilingual API reference](docs/API.html) covers all 40 public functions and methods of the main module. Regenerate from source with `wang run tools/GenerateApi.wang` in the repository root.
 
 ### Outbound framing and redirect policy
 
@@ -208,3 +208,7 @@ stock0 1/1 each; adjacent `BinaryFetch.test.wang` 4/4 each on compiler
 f7ccb924. On that older compiler, WBC encoding fails before dispatch with
 `E_VIRTUAL_SIGNATURE` both on the new test and unchanged public 418e0f6
 `HttpsPolicy.test.wang` (0/2); no WBC acceptance claimed for this parser.
+
+### Cooperative local readiness (explicit interim)
+
+`FetchManyLocalCooperative` drives up to64 explicit loopback HTTP requests on one native readiness owner, no Task.Launch or implicit fallback. Actual Mac arm64: eight requests in flight, sampled client one OS thread; timeout/cancel/malformed and delayed-read binary pressure. [Exact scope and reproduction](docs/CooperativeLocal.md). Not Wang async/await, TLS, Windows or real provider.
