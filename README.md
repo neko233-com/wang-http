@@ -59,7 +59,7 @@ The last command uses an ephemeral loopback listener and a project-local scratch
 
 `ParseResponse` and `Fetch` accept one HTTP/1.0 or HTTP/1.1 text response, up to 4 MiB total and 64 KiB of headers. Malformed status/header fields, invalid or conflicting `Content-Length`, transfer encodings other than a single `chunked`, simultaneous length/chunk framing, incomplete chunks, missing zero-chunk/trailer terminators and bytes after the final chunk are rejected. Equal repeated lengths are allowed; valid trailers are checked but not returned. Sizes count UTF-8 bytes, not characters. A rejected response has empty `Body`, `Ok=false` and an error code. HEAD fetches and bodyless statuses require no payload. HTTP interim responses, upgrades, binary body streaming, TLS, and indefinite connection reuse are not implemented. This text transport has not been validated for UTF-8 scalars split across separate socket reads.
 
-[Generated bilingual API reference](docs/API.html) covers all 28 public functions and methods of the main module. Regenerate from source with `wang run tools/GenerateApi.wang` in the repository root.
+[Generated bilingual API reference](docs/API.html) covers all 29 public functions and methods of the main module. Regenerate from source with `wang run tools/GenerateApi.wang` in the repository root.
 
 ### Outbound framing and redirect policy
 
@@ -69,3 +69,44 @@ The last command uses an ephemeral loopback listener and a project-local scratch
 2026-12-29: canonical Wang `const` declaration migration. Current Mac arm64
 compiler passed strict VM/native targeted suites 26/26 each. This receipt
 does not add production transport, TLS or cross-platform guarantees.
+
+## Bounded exact-endpoint text client (2026-12-29)
+
+Use `FetchBounded(method, url, headers, body, allowedEndpoint, timeoutMs,
+maxResponseBytes)` when the caller can independently supply a trusted exact
+numeric IPv4:decimal-port endpoint. It refuses mismatched destination, DNS
+names, IPv6, HTTPS, fragments and unsafe outbound metadata before connecting.
+Never derive `allowedEndpoint` from untrusted URL input; this is a single
+explicit admission check, not a universal SSRF policy. Existing `Fetch` and
+`FetchFollow` retain their prior DNS/text transport contracts.
+
+```wang
+const endpoint = "127.0.0.1:8080"; // trusted configuration, not user input
+const result = FetchBounded("GET", "http://" + endpoint + "/health", Map.New(), "", endpoint, 1000, 65536);
+if (result.TransportOk && result.Response.Ok) { Io.Println(result.Response.Body); }
+```
+
+Limits: 1–60000 ms shared monotonic network deadline (TCP connect, partial
+write/read through EOF), at most 1 MiB serialized request, 64 KiB serialized
+headers, 128 supplied headers, and maximum response size selected by the caller
+(1 byte through 4 MiB). Uses checked nonblocking
+byte windows and a caller-sized response buffer plus one overflow byte.
+Response decoding occurs after bounded collection; split UTF-8 scalars survive
+exactly and non-UTF-8 binary is rejected instead of being replaced. The client
+requires a closing peer; no keepalive reuse, binary/streaming response API,
+interim response, TLS, automatic redirect or retry. Local validation/parsing
+CPU work is not preempted, and OS ownership/setup faults may still trap.
+
+`TransportOk=true` means a complete final HTTP response, not necessarily a
+2xx status (`Response.Ok` conveys HTTP success). Before dispatch, rejected
+options/connect failures have `UnknownOutcome=false`. After a write attempt,
+transport/framing/timeout failure conservatively marks `UnknownOutcome=true`
+and closes without returning a partial body; do not replay state-changing
+requests without application reconciliation.
+
+Current Mac arm64 compiler: strict VM/native 30/30 each. Real local TCP tests
+verified refusal without dispatch, exact endpoint guard, split 3-byte UTF-8,
+valid 404 and un-followed 302, invalid binary/truncated/oversize response
+rejection, and 100 ms stalled POST deadline with one exact request and no
+retry. Bilingual API HTML regenerated, 29 public functions/methods. No real
+external service, TLS, Linux or throughput/production guarantee.

@@ -512,6 +512,138 @@ pub fn Fetch(method: string, url: string, headers: Map<string, string>, body: st
     return ParseResponseInternal(raw, method.ToUpper() == "HEAD");
 }
 
+// TransportOk distinguishes a fully framed HTTP response (including 4xx/5xx)
+// from an I/O or framing error. UnknownOutcome is conservative after dispatch.
+pub class BoundedFetchResult {
+    TransportOk: bool;
+    UnknownOutcome: bool;
+    Response: FetchResult;
+}
+fn BoundedFailure(code: string, uncertain: bool) -> BoundedFetchResult {
+    return new BoundedFetchResult { TransportOk: false, UnknownOutcome: uncertain, Response: BadResponse(0,Map.New(),code) };
+}
+fn NumericIpv4(host: string) -> bool {
+    var parts = host.Split(".");
+    if (parts.Len() != 4) { return false; }
+    for i in 0..4 {
+        var part = parts[i];
+        if (part.Len() < 1 || part.Len() > 3 || (part.Len()>1 && part.StartsWith("0")) || DecimalSize(part,255)<0) { return false; }
+    }
+    return true;
+}
+fn PollRecord(handle: int64) -> bytes {
+    var result = Bytes.New(16);
+    var id = handle;
+    for i in 0..8 { result[i] = (id%256) as int32; id = id/256; }
+    return result;
+}
+fn WaitFetch(poll: bytes, interest: int32, deadline: int64) -> bool {
+    poll[8] = interest;
+    while (Time.NowUs() < deadline) {
+        var remaining = deadline-Time.NowUs();
+        if (remaining <= 0) { return false; }
+        var wait = Math.Imin(1000,(remaining+999)/1000) as int32;
+        var result = Net.TcpPoll(poll,0,1,wait);
+        if (result < 0) { return false; }
+        if (result > 0) {
+            var mask = poll[12];
+            if (mask >= 4 && (mask%(interest*2)) < interest) { return false; }
+            return Time.NowUs() < deadline;
+        }
+    }
+    return false;
+}
+fn FetchError(deadline: int64, fallback: string) -> string {
+    if (Time.NowUs() >= deadline) { return "timeout"; }
+    return fallback;
+}
+// @api Perform one HTTP request to an exact trusted IPv4 endpoint with bounded bytes and a transport deadline; no redirects. | 仅访问调用方信任的精确 IPv4 地址，限制报文字节和传输时间，不自动重定向。
+pub fn FetchBounded(method: string, url: string, headers: Map<string, string>, body: string, allowedEndpoint: string, timeoutMs: int32, maxResponseBytes: int32) -> BoundedFetchResult {
+    if (timeoutMs<1 || timeoutMs>60000 || maxResponseBytes<1 || maxResponseBytes>4194304) { return BoundedFailure("invalid limits",false); }
+    if (url.AsBytes().Len()>4096 || body.AsBytes().Len()>1048576 || headers.Keys().Len()>128) { return BoundedFailure("request limit",false); }
+    var address = uri.parse(url);
+    if (!address.ok || address.scheme.ToLower()!="http" || !NumericIpv4(address.host) || address.has_fragment) {
+        return BoundedFailure("literal IPv4 http endpoint required",false);
+    }
+    var port = AddressPort(address);
+    if (port<=0) { return BoundedFailure("invalid endpoint",false); }
+    var hostport = address.host+":"+ToString(port);
+    // Exact trusted endpoint is supplied independently of the untrusted URL.
+    if (hostport!=allowedEndpoint) { return BoundedFailure("endpoint not allowed",false); }
+    var headerBytes:int64=0;
+    var names=headers.Keys();
+    for i in 0..names.Len() {
+        var key=names.Get(i);
+        headerBytes+=key.AsBytes().Len()+headers.Get(key).AsBytes().Len()+4;
+        if (headerBytes>65536) { return BoundedFailure("request header limit",false); }
+    }
+    if (!FetchHeadersValid(headers,address)) { return BoundedFailure("invalid request headers",false); }
+    var req = NewRequest(method,RequestTarget(address));
+    req.Headers=CopyHeaders(headers);
+    req.Body=body;
+    ReplaceHeader(req.Headers,"Host",HostHeader(address));
+    ReplaceHeader(req.Headers,"Connection","close");
+    var wire=RenderRequest(req).AsBytes();
+    if (wire.Len()==0 || wire.Len()>1048576) { return BoundedFailure("invalid request",false); }
+    var end:int32=-1;
+    var index:int32=0;
+    while (index+3<wire.Len() && index+4<=65536) {
+        if (wire[index]==13 && wire[index+1]==10 && wire[index+2]==13 && wire[index+3]==10) { end=index+4; break; }
+        index+=1;
+    }
+    if (end<0) { return BoundedFailure("request header limit",false); }
+    var deadline=Time.NowUs()+(timeoutMs as int64)*1000;
+    var handle=Net.TryTcpOpen(hostport,timeoutMs);
+    if (handle<=0) { return BoundedFailure("connect failed",false); }
+    var poll=PollRecord(handle);
+    Net.TcpSetNonblocking(handle,true);
+    var sent:int32=0;
+    var attempted=false;
+    while (sent<wire.Len() && Time.NowUs()<deadline) {
+        attempted=true;
+        var count=Net.TryTcpSendWindow(handle,wire,sent,wire.Len()-sent);
+        if (count==-1) { if (!WaitFetch(poll,2,deadline)) { break; } continue; }
+        if (count<=0) { break; }
+        sent+=count as int32;
+    }
+    if (sent!=wire.Len()) { Net.Close(handle); return BoundedFailure(FetchError(deadline,"send failed"),attempted); }
+    var data=Bytes.New(maxResponseBytes+1);
+    var received:int32=0;
+    var eof=false;
+    while (received<data.Len() && Time.NowUs()<deadline) {
+        var count=Net.TryTcpRecvInto(handle,data,received,data.Len()-received);
+        if (count==-1) {
+            // READ may be accompanied by HUP; the next read observes EOF.
+            if (!WaitFetch(poll,1,deadline)) {
+                // A terminal readiness without READ may mean orderly EOF; one
+                // nonblocking probe distinguishes it without extending deadline.
+                if (Time.NowUs()<deadline) {
+                    var probe=Net.TryTcpRecvInto(handle,data,received,1);
+                    if (probe==0) { eof=true; }
+                    else if (probe>0) { received+=probe as int32; continue; }
+                }
+                break;
+            }
+            continue;
+        }
+        if (count<0) { break; }
+        if (count==0) { eof=true; break; }
+        received+=count as int32;
+        if (received>maxResponseBytes) { break; }
+    }
+    Net.Close(handle);
+    if (received>maxResponseBytes) { return BoundedFailure("response limit",true); }
+    if (!eof) { return BoundedFailure(FetchError(deadline,"receive failed"),true); }
+    var raw=data.Slice(0,received);
+    if (!utf8.valid(raw)) { return BoundedFailure("invalid utf8 response",true); }
+    var parsed=ParseResponseInternal(raw.AsString(),method.ToUpper()=="HEAD");
+    if (parsed.Error!="" || parsed.Status<200) {
+        var error=parsed.Error; if (error=="") { error="missing final response"; }
+        return new BoundedFetchResult { TransportOk:false, UnknownOutcome:true, Response:BadResponse(parsed.Status,parsed.Headers,error) };
+    }
+    return new BoundedFetchResult { TransportOk:true, UnknownOutcome:false, Response:parsed };
+}
+
 // @api Perform a plaintext GET request. | 执行明文 GET 请求。
 pub fn Get(url: string) -> FetchResult {
     const headers: Map<string, string> = Map.New();
