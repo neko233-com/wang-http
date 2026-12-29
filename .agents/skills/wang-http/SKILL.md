@@ -1,0 +1,33 @@
+---
+name: wang-http
+description: "Use bounded HTTP/1.1 request/response helpers, router and local streaming server APIs."
+---
+
+<!-- wang-library-agent-skill:v1 -->
+# wang-http
+
+Use the exact package API, not a guessed standard-library equivalent.
+
+- Package: `wang-http`, manifest version `0.2.0`, entry `src/lib.wang`.
+- Source revision: `30a8fa61a2467e739e7b6a9af4cc455b0afe7732` (reviewed source, not a release tag).
+- Catalog source evidence: `30a8fa61a2467e739e7b6a9af4cc455b0afe7732` (historical proof may differ from the source revision).
+- Declared dependency aliases: none. Preserve a checked lock and the configured shared cache.
+- Read `wang.toml`, `src/lib.wang`, and `README.md` before implementing a consumer; exact signatures and limitations live there. Relative imports are case-sensitive.
+- For a new consumer, the named-ref descriptor is `http = { git = "https://github.com/neko233-com/wang-http", branch = "main" }` under `[dependencies]`. Verify the resolved commit against the source you reviewed and retain its exact lock. Import with `import http;`. Do not silently update an existing lock.
+
+## Choose the API
+
+`NewRequest`, `RenderRequest`, `FetchBounded`, `ParseResponse`, `Listen`, `Reply`
+
+- Prefer FetchBounded for exact separately trusted IPv4 with total transport deadline, wire caps and no redirect. Check TransportOk versus HTTP status and UnknownOutcome.
+- Use caller-owned local socket fixtures for framing and server tests.
+
+## Boundaries
+
+- No TLS in bounded client, no full production server. Legacy Fetch/FetchFollow have different redirect contracts; never automatically replay writes.
+
+## Local validation
+
+- Start with `wang check .`; run only the affected existing test group(s): `tests/Http.test.wang`, `tests/Server.test.wang`.
+- Example from repo root: `wang test tests/Http.test.wang --strict -j 1` and `wang test tests/Http.test.wang --strict --native -j 1`. These are commands, not new verification receipts. Use only the changed test group during development; use explicit synthetic/local service fixtures and remove only owned scratch processes/files.
+- If the checked compiler or dependency rejects older syntax, migrate intentionally with tests; never disable ownership to hide a diagnostic. Do not claim TLS, live service, platform or production acceptance beyond actual evidence.
