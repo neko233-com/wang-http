@@ -9,15 +9,15 @@ description: "Use bounded HTTP/1.1 request/response helpers, router and local st
 Use the exact package API, not a guessed standard-library equivalent.
 
 - Package: `wang-http`, manifest version `0.2.0`, entry `src/lib.wang`.
-- Source revision: `b6e25fe59b0df324c7d2e2224c0770959bc47aee` (reviewed source, not a release tag).
-- Catalog source evidence: `ec19cda03c975cf88c085ef19447426253bcdcb7` (historical proof may differ from the source revision).
+- Source revision: `9be501bf0fae9df267ceb480c91050b86bba401d` (reviewed source, not a release tag).
+- Catalog source evidence: `9be501bf0fae9df267ceb480c91050b86bba401d` (historical proof may differ from the source revision).
 - Declared dependency aliases: none. Preserve a checked lock and the configured shared cache.
 - Read `wang.toml`, `src/lib.wang`, and `README.md` before implementing a consumer; exact signatures and limitations live there. Relative imports are case-sensitive.
 - For a new consumer, the named-ref descriptor is `http = { git = "https://github.com/neko233-com/wang-http", branch = "main" }` under `[dependencies]`. Verify the resolved commit against the source you reviewed and retain its exact lock. Import with `import http;`. Do not silently update an existing lock.
 
 ## Choose the API
 
-`NewRequest`, `RenderRequest`, `FetchBounded`, `ParseResponse`, `Listen`, `PrepareReply`, `Reply`, `FetchBytesBounded`, `ParseResponseBytes`, `PrepareHttpsBytesRequest`, `NewBinaryFrameScan`, `AdvanceBinaryFrame`, `FinishBinaryFrame`, `PrepareHttpsFixedLengthPut`
+`NewRequest`, `RenderRequest`, `FetchBounded`, `ParseResponse`, `Listen`, `PrepareReply`, `Reply`, `FetchBytesBounded`, `ParseResponseBytes`, `PrepareHttpsBytesRequest`, `NewBinaryFrameScan`, `AdvanceBinaryFrame`, `FinishBinaryFrame`, `PrepareHttpsFixedLengthPut`, `FetchPutBytesWithContinueLocal`, `NewPutContinueFrameScan`, `FinishPutContinueFrame`
 
 - Prefer FetchBounded for exact separately trusted IPv4 with total transport deadline, wire caps and no redirect. Check TransportOk versus HTTP status and UnknownOutcome.
 - Use caller-owned local socket fixtures for framing and server tests.
@@ -26,6 +26,7 @@ Use the exact package API, not a guessed standard-library equivalent.
 - For verified TLS1.3 use the separate https subpackage (see https/README.md and https/.agents/skills/wang-http-https/SKILL.md); pure root helpers do not authenticate peers. Install child and root at one exact application v3 snapshot.
 - ParseResponseBytes rejects repeated case-insensitive Content-Range or ETag including equal values. Range consumers must validate requested window, complete response length and exact representation identity separately.
 - PrepareHttpsFixedLengthPut exact 64-bit fixed-length PUT head only, 1 byte–6GiB, ≤64KiB head, exact host/CL, reject TE/Trailer/Expect aliases. Optional https.OpenFixedLengthPut private writer, ≤65664-byte windows, one absolute deadline, explicit Finish/Abort, no auto replay. Actual native synthetic14/14 with 1MiB+1 generated stream; exact S3+HTTP four-row cold child API strict and no-network receipt, not real service.
+- Explicit bounded PUT Continue lane: FetchPutBytesWithContinueLocal or optional verified native https.FetchPutBytesWithContinue; allow exactly one bodyless HTTP/1.1 100 before strict final, no Expect header, generic 1xx/interim forwarding, redirect/retry, duplicate Location rejects. Ordinary Fetch remains strict. Actual local10/10 each VM/native and independent synthetic TLS12/12, current cold child graph pending.
 
 ## Boundaries
 
@@ -36,8 +37,6 @@ Use the exact package API, not a guessed standard-library equivalent.
 
 ## Local validation
 
-- Start with `wang check .`; run only the affected existing test group(s): `tests/BinaryFetch.test.wang`, `tests/FixedLengthPut.test.wang`, `tests/Http.test.wang`, `tests/HttpsPolicy.test.wang`, `tests/Server.test.wang`.
+- Start with `wang check .`; run only the affected existing test group(s): `tests/BinaryFetch.test.wang`, `tests/FixedLengthPut.test.wang`, `tests/Http.test.wang`, `tests/HttpsPolicy.test.wang`, `tests/PutContinue.test.wang`, `tests/Server.test.wang`.
 - Example from repo root: `wang test tests/BinaryFetch.test.wang --strict -j 1` and `wang test tests/BinaryFetch.test.wang --strict --native -j 1`. These are commands, not new verification receipts. Use only the changed test group during development; use explicit synthetic/local service fixtures and remove only owned scratch processes/files.
 - If the checked compiler or dependency rejects older syntax, migrate intentionally with tests; never disable ownership to hide a diagnostic. Do not claim TLS, live service, platform or production acceptance beyond actual evidence.
-
-- For an explicitly opted local PUT needing Hadoop-style 100 Continue, use FetchPutBytesWithContinueLocal, NewPutContinueFrameScan, FinishPutContinueFrame. One strictly bodyless HTTP/1.1 100 only; no interim forwarding, no arbitrary 1xx, no retries/redirects; final duplicate Location rejected. Ordinary Fetch remains strict. Verify tests/PutContinue.test.wang and integration/RunContinuePutPeer.py.
