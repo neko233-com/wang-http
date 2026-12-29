@@ -8,7 +8,7 @@ description: "Use bounded HTTP/1.1 request/response helpers, router and local st
 Use the exact package API, not a guessed standard-library equivalent.
 
 - Package: `wang-http`, manifest version `0.2.0`, entry `src/lib.wang`.
-- Source revision: `94b242b6d8e571b53cdffc1791e47a37dfd76d4a` (reviewed source, not a release tag).
+- Source revision: `9e6b1ca11bd7eab48af78ca009eb92bd754a2e7e` (reviewed source, not a release tag).
 - Catalog source evidence: `9697fb051a748dc016437ac3d7295254a0d5a1cb` (historical proof may differ from the source revision).
 - Declared dependency aliases: none. Preserve a checked lock and the configured shared cache.
 - Read `wang.toml`, `src/lib.wang`, and `README.md` before implementing a consumer; exact signatures and limitations live there. Relative imports are case-sensitive.
@@ -50,3 +50,5 @@ Use the exact package API, not a guessed standard-library equivalent.
 <!-- /wang-cwang-policy:v2 -->
 
 - Shared bounded binary parser rejects duplicate case-insensitive Content-Type/Content-Encoding even identical, and both in chunk trailers; ordinary single headers and unrelated trailers remain supported. Strict affected VM/native new1/1 + adjacent4/4, earlier compiler f7ccb924 WBC E_VIRTUAL_SIGNATURE also reproduced on exact prior418e0f6 unchanged source, no WBC claim. Native stock0 installed TLS historical exact child gate12/12 remains separate.
+
+- `FetchManyLocalCooperative(requests, timeoutMs, maxResponseBytes, token)` (root) is explicit native-only local single-owner readiness driving 0–64 exact loopback HTTP requests, existing PrepareBinaryRequest/FrameScan/Finish, one deadline/cancel, raw aggregate cap32MiB, no credentials/TLS/replay/Task.Launch or fallback. Actual stock0 Mac arm64 six independent peer modes: eight simultaneously in-flight, sampled client one OS thread, exact binary/mixed malformed/timeout/cancel/preflight and 4×131073B delayed-read requests with split65537B replies. No EAGAIN claim; not language coroutine/await, Linux/Windows current execution or production provider. See docs/CooperativeLocal.md; run only affected modes of tests/CooperativeLocalPeer.py with exact stock-built tests/CooperativeLocalGate.wang.
