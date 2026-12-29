@@ -1,0 +1,38 @@
+import "../src/Lib.wang" as https;
+import fs;
+
+fn main() {
+    const args=Os.Args(); AssertEq(args.Len(),3);
+    const mode=args[0]; const endpoint=args[1]; const ca=Crypto.HexDecodeBytes(fs.read_bytes(args[2]));
+    var name="localhost";
+    if (mode=="wrong_name") { name="wrong.example.test"; }
+    var timeout:int32=1200;
+    if (mode=="stall" || mode=="handshake_stall") { timeout=200; }
+    if (mode=="fixed" || mode=="chunked") { timeout=350; }
+    var number:int32=1;
+    if (mode=="repeat") { number=20; }
+    var port=endpoint.Split(":")[1];
+    for index in 0..number {
+        var headers:Map<string,string> = Map.New();
+        headers.Set("Authorization","Bearer synthetic-fixture");
+        const started=Time.NowUs();
+        const result=https.FetchBytesBounded("POST","https://"+name+":"+port+"/binary",headers,Crypto.HexDecodeBytes("00ff807f"),endpoint,name,ca,timeout,1024);
+        const elapsed=Time.NowUs()-started;
+        if (mode=="fixed" || mode=="chunked" || mode=="close" || mode=="repeat") {
+            Assert(result.TransportOk && !result.UnknownOutcome && result.Response.Ok);
+            AssertEq(Crypto.HexEncode(result.Response.Body),"00ff80c3");
+            if (mode=="fixed" || mode=="chunked") { Assert(elapsed<500000); }
+        } else if (mode=="redirect") {
+            Assert(result.TransportOk && !result.UnknownOutcome && !result.Response.Ok); AssertEq(result.Response.Status,302);
+        } else {
+            Assert(!result.TransportOk && !result.Response.Ok); AssertEq(result.Response.Body.Len(),0);
+            if (mode=="wrong_ca" || mode=="wrong_name" || mode=="handshake_stall") { Assert(!result.UnknownOutcome); }
+            else { Assert(result.UnknownOutcome); }
+            if (mode=="stall" || mode=="handshake_stall") { AssertEq(result.Response.Error,"timeout"); Assert(elapsed>=120000 && elapsed<1000000); }
+            else if (mode=="oversize") { AssertEq(result.Response.Error,"response limit"); }
+            else if (mode=="clean_truncated") { AssertEq(result.Response.Error,"content-length mismatch"); }
+            else if (mode=="truncated") { AssertEq(result.Response.Error,"tls truncated transport"); }
+        }
+    }
+    Io.Println("PASS "+mode);
+}

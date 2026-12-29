@@ -80,3 +80,5 @@ wang run --service tests/Service.wang
 Mac VM/native 各 3 个新用例及 23 个受影响旧用例通过，严格所有权包和调用者检查通过；仅为本地小型 TCP 验证，不代表真实服务、TLS、跨平台或大资源流式下载。
 
 HTTPS 独立纯策略：`PrepareHttpsBytesRequest` 检查独立可信域名/IP 身份及数字 IPv4:端口（端口必须与 URL 一致），生成原始 HTTP 请求但不联网。`NewBinaryFrameScan`、`AdvanceBinaryFrame`、`FinishBinaryFrame` 共享有界报文扫描和最终校验；每条响应使用独立且单调增长的缓冲区、固定上限及 HEAD 策略。根模块仍无 TLS 依赖，策略不能替代 TLS 认证。
+
+独立的 [wang-http-https](https/README.md) 子包使用以上共享契约及精确父模块锁，实现原生 HTTPS TLS1.3。仅验证 Linux x64 musl 原生通道；根包不引入 TLS，拒绝不安全信任和明文回退。

@@ -1,0 +1,30 @@
+# wang-http-https (opt-in)
+
+A separate Wang package in `wang-http/https`. Root `wang-http` remains a plaintext package, without TLS runtime references. This package uses checked native TLS1.3 record transport and the root's exact pinned shared HTTP request/framing policy (`9ea356c18a35deea935a4d37728826b057b8614d`). No new Rust or Wang dependency is imposed on ordinary HTTP users.
+
+## Contract
+
+```wang
+import https;
+// trustedName, endpoint and CA come independently from trusted deployment config.
+const result = https.FetchBytesBounded("POST", "https://api.example.test:443/v1", Map.New(), Bytes.New(0), "192.0.2.1:443", "api.example.test", caDer, 1500, 65536);
+```
+
+- Explicit DNS/IP SAN identity must match URL; dial endpoint is a separately allowed canonical numeric IPv4:port, with the same port. No DNS lookups. Caller supplies one trusted DER root (not PEM or a system CA bundle). No credentials should be disclosed before authentication; request dispatch begins after verified TLS handshake. HTTPS/ALPN HTTP/1.1 only, no insecure fallback or trust skip. No redirects or automatic replay, even on failures.
+- Deadline 1–60,000 ms covers CA setup, connect, handshake, send and receive waiting; local CPU/scheduler delays are not preempted. Input request at most 1 MiB wire, headers 64 KiB, response wire cap selected by caller (1–4 MiB inclusive), 16 KiB TLS record I/O windows. This is an in-memory bounded client, not a large streaming asset downloader.
+- `TransportOk` means a complete valid final HTTP response, not necessarily 2xx. Body is exact owned bytes. Content-Length and complete chunked response can finish before EOF; the one-use connection closes. Close-delimited response requires authenticated TLS close-notify, not raw TCP EOF. Received extra bytes, bad framing, conflicting lengths/transfer coding, truncated TLS or malformed responses fail closed without partial body.
+- `UnknownOutcome=false` for admission, trust, dial and handshake failure. If application dispatch has been attempted, any I/O/timeout/malformed response failure is uncertain; reconcile before issuing a new request. No claim of server-side exactly-once behavior. Config, session and TCP socket are explicitly closed on all paths; core TLS registry remains bounded and this synchronous client does not promise high concurrency.
+
+## Target and source lock
+
+Only the explicit native `x86_64-unknown-linux-musl` opt-in lane is supported. Build the trusted exact Wang TLS archive and musl libunwind from the same compiler source revision, then pass their paths as `WANG_TLS_STATIC_ARCHIVE` and `WANG_TLS_UNWIND_ARCHIVE`; see [Wang native TLS documentation](https://github.com/neko233-com/wang-mig/blob/main/docs/native-tls.md). VM/WBC calls and other native targets are unsupported. Do not change compiler target, disable verification, use unsafe plaintext fallback, or download untrusted archives to make a build pass.
+
+Use a `git_package` dependency with `subdir = "https"` to select the package, and retain its resolved exact lock, including the independent immutable parent pin. For a consumer, declare `https = { git_package = { origin = "https://github.com/neko233-com/wang-http", branch = "main", subdir = "https" } }` and install with `wang get . --install https --commit <reviewed full public commit>`. From this package root, use `wang check --ownership`; do not refresh the parent lock implicitly when the repository main advances.
+
+## Verification
+
+`./scripts/RunNativeGate.sh` builds the trusted TLS archive offline into owned scratch, cross-compiles a Wang native static client plus independent Go TLS1.3 peer, generates ephemeral CA/leaf keys, runs the small loopback fixture in Kiri cached Linux x64 with no network and a 256 MiB/one CPU cap, and deletes only its own scratch. This is not an external deployment, certificate rotation, TLS interoperability beyond the verified cipher/protocol lane, public trust-store support, HTTP/2/3, mTLS, Windows/macOS or production proof.
+
+Actual Kiri Linux x64 static gate passed 12 modes (fixed and split chunked binary before EOF, authenticated close-delimited, wrong CA/name, handshake stall, bare TCP truncation, authenticated incomplete Content-Length, declared oversize, request stall, returned redirect without replay, 20 repeated successful sessions in one Wang process). Strict package/consumer ownership. Independent Go TLS1.3 peer confirmed exact raw request bytes and synthetic headers, no second connection after each group.
+
+Compiler SHA-256 `b442c93c1886ce54aed93415fa5cf2597447f93d72daecc2fcd92813f515e0af`; static ELF SHA-256 `285fb8bcdffa20054ffaab8e01a13c67f73fffddb809a4f52616d0dfa033e3fa`; TLS archive SHA-256 `d9a4841d8ef75e07b3368eba7b807633062fc2f7db82dc6148249639a4379aba`. Offline archive scratch 96 MiB removed.

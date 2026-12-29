@@ -1,0 +1,152 @@
+// Explicit opt-in native TLS transport. The root HTTP package has no TLS imports.
+import http;
+import binary;
+
+const Window:int32=16384;
+class Pipe {
+    Socket:int64; Session:int64; Config:int64;
+    Input:bytes; Output:bytes; Plain:bytes; Poll:bytes;
+    Start:int32; End:int32; Deadline:int64; Error:string;
+    fn Within() -> bool {
+        if (Time.NowUs()<self.Deadline) { return true; }
+        self.Error="timeout"; return false;
+    }
+    fn Wait(interest:int32) -> bool {
+        self.Poll[8]=interest;
+        while (self.Within()) {
+            var remaining=self.Deadline-Time.NowUs();
+            if (remaining<=0) { break; }
+            const ready=Net.TcpPoll(self.Poll,0,1,Math.Imin(1000,(remaining+999)/1000) as int32);
+            if (ready<0) { self.Error="poll failed"; return false; }
+            if (ready>0) {
+                // Let the real checked receive observe EOF at HUP; write errors
+                // instead fail without retrying the same connection indefinitely.
+                if (interest==2 && self.Poll[12]>=4 && self.Poll[12]%4<2) { self.Error="send closed"; return false; }
+                return self.Within();
+            }
+        }
+        self.Error="timeout"; return false;
+    }
+    fn Flush() -> bool {
+        while (self.Within()) {
+            const count=Net.TlsDrain(self.Session,self.Output,0,Window as int64);
+            if (count==-1) { return true; }
+            if (count<=0) { self.Error="tls drain failed"; return false; }
+            var sent:int32=0;
+            while (sent<count && self.Within()) {
+                const n=Net.TryTcpSendWindow(self.Socket,self.Output,sent,count-sent);
+                if (n==-1) { if (!self.Wait(2)) { return false; } continue; }
+                if (n<=0) { self.Error="send failed"; return false; }
+                sent+=n;
+            }
+            if (sent!=count) { return false; }
+        }
+        return false;
+    }
+    fn Feed() -> int32 {
+        while (self.Within()) {
+            if (self.Start<self.End) {
+                const count=Net.TlsFeed(self.Session,self.Input,self.Start as int64,(self.End-self.Start) as int64);
+                if (count<=0) { self.Error="tls peer rejected or invalid record"; return -2; }
+                self.Start+=count; return 1;
+            }
+            const n=Net.TryTcpRecvInto(self.Socket,self.Input,0,Window);
+            if (n==-1) { if (!self.Wait(1)) { return -2; } continue; }
+            if (n<0) { self.Error="receive failed"; return -2; }
+            if (n==0) {
+                if (Net.TlsTransportEof(self.Session)==1) { return 0; }
+                self.Error="tls truncated transport"; return -2;
+            }
+            self.Start=0; self.End=n;
+        }
+        return -2;
+    }
+    fn Handshake() -> bool {
+        while (self.Within()) {
+            if (!self.Flush()) { return false; }
+            const status=Net.TlsStatus(self.Session);
+            if (status<0 || status%32>=16) { self.Error="tls handshake failed"; return false; }
+            if (status%4>=2) { return true; }
+            if (self.Feed()!=1) { if (self.Error=="") { self.Error="tls handshake closed"; } return false; }
+        }
+        return false;
+    }
+    fn WriteAll(data:bytes) -> bool {
+        var sent:int32=0;
+        while (sent<data.Len() && self.Within()) {
+            if (!self.Flush()) { return false; }
+            const count=Net.TlsWrite(self.Session,data,sent as int64,Math.Imin(Window,data.Len()-sent));
+            if (count<=0) { self.Error="tls write failed"; return false; }
+            sent+=count;
+        }
+        return sent==data.Len() && self.Flush();
+    }
+    fn Read(limit:int32) -> int32 {
+        while (limit>0 && self.Within()) {
+            if (!self.Flush()) { return -2; }
+            const count=Net.TlsRead(self.Session,self.Plain,0,Math.Imin(Window,limit));
+            if (count>=0) { return count; }
+            if (count==-2) { self.Error="tls read failed"; return -2; }
+            const fed=self.Feed();
+            if (fed<=0) { return fed; }
+        }
+        return -2;
+    }
+    fn Drop(notify:bool) {
+        if (self.Session>0) {
+            if (notify && self.Within() && Net.TlsCloseNotify(self.Session)==1) { self.Flush(); }
+            Net.TlsCloseSession(self.Session); self.Session=-1;
+        }
+        if (self.Socket>0) { Net.Close(self.Socket); self.Socket=-1; }
+        if (self.Config>0) { Net.TlsCloseConfig(self.Config); self.Config=-1; }
+    }
+}
+fn Failure(error:string,unknown:bool) -> http.BoundedBinaryFetchResult {
+    return new http.BoundedBinaryFetchResult { TransportOk:false, UnknownOutcome:unknown, Response:new http.BinaryFetchResponse { Ok:false, Status:0, Headers:Map.New(), Body:Bytes.New(0), Error:error } };
+}
+// Explicit TLS1.3 only; independent trusted hostname, numeric dial target, one DER CA.
+// No DNS lookup, redirects, automatic replay, insecure trust, or plaintext fallback.
+pub fn FetchBytesBounded(method:string,url:string,headers:Map<string,string>,body:bytes,allowedEndpoint:string,trustedName:string,caDer:bytes,timeoutMs:int32,maxResponseBytes:int32) -> http.BoundedBinaryFetchResult {
+    if (timeoutMs<1 || timeoutMs>60000 || maxResponseBytes<1 || maxResponseBytes>4194304 || caDer.Len()<1 || caDer.Len()>16384) { return Failure("invalid limits",false); }
+    const prepared=http.PrepareHttpsBytesRequest(method,url,headers,body,allowedEndpoint,trustedName);
+    if (!prepared.Ok) { return Failure(prepared.Error,false); }
+    const deadline=Time.NowUs()+(timeoutMs as int64)*1000;
+    const config=Net.TlsClientConfig(caDer);
+    if (config<=0) { return Failure("invalid tls trust",false); }
+    var remaining=deadline-Time.NowUs();
+    if (remaining<=0) { Net.TlsCloseConfig(config); return Failure("timeout",false); }
+    const socket=Net.TryTcpOpen(prepared.Endpoint,((remaining+999)/1000) as int32);
+    if (socket<=0) { Net.TlsCloseConfig(config); if (Time.NowUs()>=deadline) { return Failure("timeout",false); } return Failure("connect failed",false); }
+    const session=Net.TlsOpenClient(config,trustedName);
+    if (session<=0) { Net.Close(socket); Net.TlsCloseConfig(config); return Failure("tls session failed",false); }
+    var poll=Bytes.New(16); var handle=socket;
+    for i in 0..8 { poll[i]=(handle%256) as int32; handle/=256; }
+    Net.TcpSetNonblocking(socket,true);
+    var pipe=new Pipe { Socket:socket, Session:session, Config:config, Input:Bytes.New(Window), Output:Bytes.New(Window), Plain:Bytes.New(Window), Poll:poll, Start:0, End:0, Deadline:deadline, Error:"" };
+    if (!pipe.Handshake()) { const error=pipe.Error; pipe.Drop(false); return Failure(error,false); }
+    if (!pipe.Within()) { pipe.Drop(false); return Failure("timeout",false); }
+    // After attempted application dispatch, every incomplete/invalid outcome
+    // is uncertain. Never repeat even a prefix or retry after reconnection.
+    if (!pipe.WriteAll(prepared.Wire)) { const error=pipe.Error; pipe.Drop(false); return Failure(error,true); }
+    var data=Bytes.New(maxResponseBytes+1);
+    var used:int32=0;
+    var complete=false;
+    var eof=false;
+    const headOnly=method.ToUpper()=="HEAD";
+    var scan=http.NewBinaryFrameScan();
+    while (used<data.Len() && pipe.Within()) {
+        const n=pipe.Read(data.Len()-used);
+        if (n==0) { eof=true; break; }
+        if (n<0) { break; }
+        if (!binary.copy(data,used,pipe.Plain,0,n)) { pipe.Drop(false); return Failure("invalid response window",true); }
+        used+=n;
+        if (used>maxResponseBytes) { pipe.Drop(false); return Failure("response limit",true); }
+        complete=http.AdvanceBinaryFrame(scan,data,used,maxResponseBytes,headOnly);
+        if (scan.Error!="") { const error=scan.Error; pipe.Drop(false); return Failure(error,true); }
+        if (complete) { break; }
+    }
+    if (!complete && !eof) { const error=pipe.Error; pipe.Drop(false); return Failure(error,true); }
+    const result=http.FinishBinaryFrame(data.Slice(0,used),headOnly);
+    pipe.Drop(result.TransportOk);
+    return result;
+}
