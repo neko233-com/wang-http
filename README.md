@@ -127,4 +127,4 @@ Local macOS VM and native: three new cases plus 23 affected existing HTTP cases 
 
 Pure policy and scanner acceptance: two targeted VM/native tests and 26 affected prior local HTTP tests each.
 
-The independent [wang-http-https](https/README.md) opt-in child package now exercises these helpers with a checked TLS1.3 record transport and exact parent source lock. Verified Linux x64 musl native only; no default root dependency, Mac/Windows/VM/WBC TLS claim, trust bypass or plaintext fallback.
+The independent [wang-http-https](https/README.md) opt-in child package now exercises these helpers with a checked TLS1.3 record transport and same-snapshot exact consumer lock. Verified Linux x64 musl native only; no default root dependency, Mac/Windows/VM/WBC TLS claim, trust bypass or plaintext fallback.

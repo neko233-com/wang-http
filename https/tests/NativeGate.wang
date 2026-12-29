@@ -1,4 +1,4 @@
-import "../src/Lib.wang" as https;
+import https;
 import fs;
 
 fn main() {
