@@ -146,8 +146,7 @@ fn SortedKeys(m: Map<string, string>) -> List<string> {
     return keys;
 }
 
-// @api Render validated HTTP/1.1 text with UTF-8 byte length, or empty on error. | 校验并生成 HTTP/1.1 文本及 UTF-8 字节长度，非法返回空串。
-pub fn RenderRequest(req: Request) -> string {
+fn RenderRequestHead(req:Request,bodyLength:int32) -> string {
     if (!IsHeaderName(req.Method) || !OriginTargetValid(req.Target) || !HeaderMapValid(req.Headers)) { return ""; }
     var out: string = req.Method + " " + req.Target + " HTTP/1.1" + CRLF();
     const keys = SortedKeys(req.Headers);
@@ -159,10 +158,16 @@ pub fn RenderRequest(req: Request) -> string {
         }
         i += 1;
     }
-    if (req.Body != "" || req.Method.ToUpper() == "POST" || req.Method.ToUpper() == "PUT" || req.Method.ToUpper() == "PATCH") { out += "Content-Length: " + "{req.Body.AsBytes().Len()}" + CRLF(); }
+    if (bodyLength>0 || req.Method.ToUpper() == "POST" || req.Method.ToUpper() == "PUT" || req.Method.ToUpper() == "PATCH") { out += "Content-Length: " + ToString(bodyLength) + CRLF(); }
     out += CRLF();
-    out += req.Body;
     return out;
+}
+
+// @api Render validated HTTP/1.1 text with UTF-8 byte length, or empty on error. | 校验并生成 HTTP/1.1 文本及 UTF-8 字节长度，非法返回空串。
+pub fn RenderRequest(req:Request) -> string {
+    const head=RenderRequestHead(req,req.Body.AsBytes().Len());
+    if (head=="") { return ""; }
+    return head+req.Body;
 }
 
 // @api Construct an empty HTTP response. | 创建空 HTTP 响应。
@@ -368,10 +373,10 @@ fn HexSize(data: bytes, start: int32, end: int32, limit: int32) -> int32 {
 
 class ChunkResult {
     Ok: bool;
-    Body: string;
+    Body: bytes;
 }
 
-fn BadChunk() -> ChunkResult { return new ChunkResult { Ok: false, Body: "" }; }
+fn BadChunk() -> ChunkResult { return new ChunkResult { Ok: false, Body: Bytes.New(0) }; }
 
 fn DecodeChunked(body: bytes) -> ChunkResult {
     var output = Bytes.New(body.Len());
@@ -392,8 +397,7 @@ fn DecodeChunked(body: bytes) -> ChunkResult {
                 if (trailerEnd == pos) {
                     if (trailerEnd + 2 != body.Len()) { return BadChunk(); }
                     var result = output.Slice(0, written);
-                    if (!utf8.valid(result)) { return BadChunk(); }
-                    return new ChunkResult { Ok: true, Body: result.AsString() };
+                    return new ChunkResult { Ok: true, Body: result };
                 }
                 var raw = body.Slice(pos, trailerEnd);
                 if (!utf8.valid(raw)) { return BadChunk(); }
@@ -421,65 +425,84 @@ fn BadResponse(code: int64, headers: Map<string, string>, error: string) -> Fetc
     return new FetchResult { Ok: false, Status: code, Headers: owned, Body: "", Error: error };
 }
 
-fn ParseResponseInternal(raw: string, headOnly: bool) -> FetchResult {
-    var data = raw.AsBytes();
+pub class BinaryFetchResponse {
+    Ok:bool;
+    Status:int64;
+    Headers:Map<string,string>;
+    Body:bytes;
+    Error:string;
+}
+fn BadBinaryResponse(code:int64,headers:Map<string,string>,error:string) -> BinaryFetchResponse {
+    return new BinaryFetchResponse { Ok:false, Status:code, Headers:CopyHeaders(headers), Body:Bytes.New(0), Error:error };
+}
+fn ParseResponseBytesInternal(data: bytes, headOnly: bool) -> BinaryFetchResponse {
     var headers: Map<string, string> = Map.New();
-    if (data.Len() > 4194304) { return BadResponse(0, headers, "response too large"); }
+    if (data.Len() > 4194304) { return BadBinaryResponse(0, headers, "response too large"); }
     var cut: int32 = -1;
     var index: int32 = 0;
     while (index + 3 < data.Len()) {
         if (data[index] == 13 && data[index + 1] == 10 && data[index + 2] == 13 && data[index + 3] == 10) { cut = index; break; }
         index += 1;
     }
-    if (cut < 0) { return BadResponse(0, headers, "malformed response"); }
-    if (cut > 65536) { return BadResponse(0, headers, "headers too large"); }
-    var head = data.Slice(0, cut).AsString();
+    if (cut < 0) { return BadBinaryResponse(0, headers, "malformed response"); }
+    if (cut > 65536) { return BadBinaryResponse(0, headers, "headers too large"); }
+    var headBytes = data.Slice(0, cut);
+    if (!utf8.valid(headBytes)) { return BadBinaryResponse(0,headers,"invalid utf8 headers"); }
+    var head = headBytes.AsString();
     var lines = head.Split("\r\n");
     var statusLine = lines.Get(0);
-    if (!(statusLine.StartsWith("HTTP/1.1 ") || statusLine.StartsWith("HTTP/1.0 ")) || statusLine.Len() < 12) { return BadResponse(0, headers, "bad status line"); }
-    if (statusLine.Len() > 12 && statusLine.Substr(12, 1) != " ") { return BadResponse(0, headers, "bad status line"); }
-    if (!ValidFieldValue(statusLine)) { return BadResponse(0, headers, "bad status line"); }
+    if (!(statusLine.StartsWith("HTTP/1.1 ") || statusLine.StartsWith("HTTP/1.0 ")) || statusLine.Len() < 12) { return BadBinaryResponse(0, headers, "bad status line"); }
+    if (statusLine.Len() > 12 && statusLine.Substr(12, 1) != " ") { return BadBinaryResponse(0, headers, "bad status line"); }
+    if (!ValidFieldValue(statusLine)) { return BadBinaryResponse(0, headers, "bad status line"); }
     var code = DecimalSize(statusLine.Substr(9, 3), 599);
-    if (code < 100) { return BadResponse(0, headers, "bad status line"); }
+    if (code < 100) { return BadBinaryResponse(0, headers, "bad status line"); }
     var length: int64 = -1;
     var chunked = false;
     index = 1;
     while (index < lines.Len()) {
         var line = lines.Get(index);
         var colon = line.IndexOf(":");
-        if (colon <= 0) { return BadResponse(code, headers, "bad header"); }
+        if (colon <= 0) { return BadBinaryResponse(code, headers, "bad header"); }
         var rawName = line.Substr(0, colon);
         var name = rawName.ToLower();
         var value = line.Substr(colon + 1, line.Len() - colon - 1);
-        if (!IsHeaderName(rawName) || !ValidFieldValue(value)) { return BadResponse(code, headers, "bad header"); }
+        if (!IsHeaderName(rawName) || !ValidFieldValue(value)) { return BadBinaryResponse(code, headers, "bad header"); }
         value = value.Trim();
         if (name == "content-length") {
             var current = DecimalSize(value, 9223372036854775807);
-            if (current < 0 || (length >= 0 && length != current)) { return BadResponse(code, headers, "bad content-length"); }
+            if (current < 0 || (length >= 0 && length != current)) { return BadBinaryResponse(code, headers, "bad content-length"); }
             length = current;
         } else if (name == "transfer-encoding") {
-            if (chunked || value.ToLower() != "chunked") { return BadResponse(code, headers, "unsupported transfer-encoding"); }
+            if (chunked || value.ToLower() != "chunked") { return BadBinaryResponse(code, headers, "unsupported transfer-encoding"); }
             chunked = true;
         }
         headers.Set(name, value);
         index += 1;
     }
-    if (chunked && length >= 0) { return BadResponse(code, headers, "conflicting framing"); }
+    if (chunked && length >= 0) { return BadBinaryResponse(code, headers, "conflicting framing"); }
     var payload = data.Slice(cut + 4, data.Len());
-    var body = "";
+    var body = Bytes.New(0);
     if (headOnly || code == 204 || code == 304 || (code >= 100 && code < 200)) {
-        if (payload.Len() != 0) { return BadResponse(code, headers, "unexpected body"); }
+        if (payload.Len() != 0) { return BadBinaryResponse(code, headers, "unexpected body"); }
     } else if (chunked) {
         var decoded = DecodeChunked(payload);
-        if (!decoded.Ok) { return BadResponse(code, headers, "bad chunked body"); }
-        body = decoded.Body;
+        if (!decoded.Ok) { return BadBinaryResponse(code, headers, "bad chunked body"); }
+        body = decoded.Body.Slice(0,decoded.Body.Len());
     } else {
-        if (length >= 0 && payload.Len() != length) { return BadResponse(code, headers, "content-length mismatch"); }
-        if (!utf8.valid(payload)) { return BadResponse(code, headers, "invalid utf8 body"); }
-        body = payload.AsString();
+        if (length >= 0 && payload.Len() != length) { return BadBinaryResponse(code, headers, "content-length mismatch"); }
+        body = payload;
     }
-    return new FetchResult { Ok: code >= 200 && code < 300, Status: code, Headers: headers, Body: body, Error: "" };
+    return new BinaryFetchResponse { Ok: code >= 200 && code < 300, Status: code, Headers: headers, Body: body, Error: "" };
 }
+
+fn ParseResponseInternal(raw:string,headOnly:bool) -> FetchResult {
+    var parsed=ParseResponseBytesInternal(raw.AsBytes(),headOnly);
+    if (parsed.Error!="") { return BadResponse(parsed.Status,parsed.Headers,parsed.Error); }
+    if (!utf8.valid(parsed.Body)) { return BadResponse(parsed.Status,parsed.Headers,"invalid utf8 body"); }
+    return new FetchResult { Ok:parsed.Ok, Status:parsed.Status, Headers:CopyHeaders(parsed.Headers), Body:parsed.Body.AsString(), Error:"" };
+}
+// @api Parse one complete binary HTTP response, retaining exact body bytes. | 解析一条完整 HTTP 二进制响应，保留原始正文字节。
+pub fn ParseResponseBytes(raw:bytes) -> BinaryFetchResponse { return ParseResponseBytesInternal(raw,false); }
 
 // @api Parse one bounded HTTP/1.x UTF-8 response and reject uncertain framing. | 解析单条有界 HTTP/1.x UTF-8 响应并拒绝不明确的报文边界。
 pub fn ParseResponse(raw: string) -> FetchResult {
@@ -571,44 +594,104 @@ fn FetchError(deadline: int64, fallback: string) -> string {
     if (Time.NowUs() >= deadline) { return "timeout"; }
     return fallback;
 }
-// @api Perform one HTTP request to an exact trusted IPv4 endpoint with bounded bytes and a transport deadline; no redirects. | 仅访问调用方信任的精确 IPv4 地址，限制报文字节和传输时间，不自动重定向。
-pub fn FetchBounded(method: string, url: string, headers: Map<string, string>, body: string, allowedEndpoint: string, timeoutMs: int32, maxResponseBytes: int32) -> BoundedFetchResult {
-    if (timeoutMs<1 || timeoutMs>60000 || maxResponseBytes<1 || maxResponseBytes>4194304) { return BoundedFailure("invalid limits",false); }
-    if (url.AsBytes().Len()>4096 || body.AsBytes().Len()>1048576 || headers.Keys().Len()>128) { return BoundedFailure("request limit",false); }
+pub class BoundedBinaryFetchResult { TransportOk:bool; UnknownOutcome:bool; Response:BinaryFetchResponse; }
+fn BoundedBinaryFailure(code:string,uncertain:bool) -> BoundedBinaryFetchResult {
+    return new BoundedBinaryFetchResult { TransportOk:false, UnknownOutcome:uncertain, Response:BadBinaryResponse(0,Map.New(),code) };
+}
+// Incremental wire boundary scanner. Never interprets chunk data as line data.
+// Final strict decoder validates the complete envelope before publishing body.
+class FrameScan {
+    HeadEnd:int32; HeadScan:int32; Mode:int32; Expected:int64;
+    Offset:int32; Scan:int32; ChunkSize:int32; Error:string;
+    fn Advance(data:bytes,used:int32,limit:int32,headOnly:bool) -> bool {
+        if (self.HeadEnd<0) {
+            while (self.HeadScan+3<used && self.HeadScan<=65536) {
+                var pos=self.HeadScan;
+                if (data[pos]==13 && data[pos+1]==10 && data[pos+2]==13 && data[pos+3]==10) { self.HeadEnd=pos+4; break; }
+                self.HeadScan+=1;
+            }
+            if (self.HeadEnd<0) { if (self.HeadScan>65536) { self.Error="headers too large"; } return false; }
+            var head=ParseResponseBytesInternal(data.Slice(0,self.HeadEnd),true);
+            if (head.Error!="") { self.Error=head.Error; return false; }
+            if (head.Status<200) { self.Error="missing final response"; return false; }
+            if (headOnly || head.Status==204 || head.Status==304) { self.Expected=self.HeadEnd; self.Mode=1; }
+            else if (head.Headers.Has("content-length")) {
+                var length=DecimalSize(head.Headers.Get("content-length"),limit);
+                if (length<0 || length>limit-self.HeadEnd) { self.Error="response limit"; return false; }
+                self.Expected=self.HeadEnd+length; self.Mode=1;
+            } else if (head.Headers.Has("transfer-encoding")) { self.Mode=2; self.Offset=self.HeadEnd; self.Scan=self.Offset; }
+            else { self.Mode=5; }
+        }
+        if (self.Mode==1) {
+            if (used>self.Expected) { self.Error="content-length mismatch"; return false; }
+            return used==self.Expected;
+        }
+        while (self.Mode>=2 && self.Mode<=4) {
+            if (self.Mode==3) {
+                if (self.ChunkSize>limit-self.Offset-2) { self.Error="response limit"; return false; }
+                if (used-self.Offset<self.ChunkSize+2) { return false; }
+                if (data[self.Offset+self.ChunkSize]!=13 || data[self.Offset+self.ChunkSize+1]!=10) { self.Error="bad chunked body"; return false; }
+                self.Offset+=self.ChunkSize+2; self.Scan=self.Offset; self.Mode=2; continue;
+            }
+            while (self.Scan+1<used && !(data[self.Scan]==13 && data[self.Scan+1]==10)) { self.Scan+=1; }
+            if (self.Scan+1>=used) { return false; }
+            if (self.Mode==4) {
+                if (self.Scan==self.Offset) {
+                    if (self.Scan+2!=used) { self.Error="bad chunked body"; return false; }
+                    return true;
+                }
+                self.Offset=self.Scan+2; self.Scan=self.Offset; continue;
+            }
+            self.ChunkSize=HexSize(data,self.Offset,self.Scan,limit);
+            if (self.ChunkSize<0) { self.Error="bad chunked body"; return false; }
+            self.Offset=self.Scan+2; self.Scan=self.Offset;
+            if (self.ChunkSize==0) { self.Mode=4; } else { self.Mode=3; }
+        }
+        return false;
+    }
+}
+fn FetchBytesInternal(method:string,url:string,headers:Map<string,string>,body:bytes,allowedEndpoint:string,timeoutMs:int32,maxResponseBytes:int32,early:bool) -> BoundedBinaryFetchResult {
+    if (timeoutMs<1 || timeoutMs>60000 || maxResponseBytes<1 || maxResponseBytes>4194304) { return BoundedBinaryFailure("invalid limits",false); }
+    if (url.AsBytes().Len()>4096 || body.Len()>1048576 || headers.Keys().Len()>128) { return BoundedBinaryFailure("request limit",false); }
     var address = uri.parse(url);
     if (!address.ok || address.scheme.ToLower()!="http" || !NumericIpv4(address.host) || address.has_fragment) {
-        return BoundedFailure("literal IPv4 http endpoint required",false);
+        return BoundedBinaryFailure("literal IPv4 http endpoint required",false);
     }
     var port = AddressPort(address);
-    if (port<=0) { return BoundedFailure("invalid endpoint",false); }
+    if (port<=0) { return BoundedBinaryFailure("invalid endpoint",false); }
     var hostport = address.host+":"+ToString(port);
     // Exact trusted endpoint is supplied independently of the untrusted URL.
-    if (hostport!=allowedEndpoint) { return BoundedFailure("endpoint not allowed",false); }
+    if (hostport!=allowedEndpoint) { return BoundedBinaryFailure("endpoint not allowed",false); }
     var headerBytes:int64=0;
     var names=headers.Keys();
     for i in 0..names.Len() {
         var key=names.Get(i);
         headerBytes+=key.AsBytes().Len()+headers.Get(key).AsBytes().Len()+4;
-        if (headerBytes>65536) { return BoundedFailure("request header limit",false); }
+        if (headerBytes>65536) { return BoundedBinaryFailure("request header limit",false); }
     }
-    if (!FetchHeadersValid(headers,address)) { return BoundedFailure("invalid request headers",false); }
+    if (!FetchHeadersValid(headers,address)) { return BoundedBinaryFailure("invalid request headers",false); }
     var req = NewRequest(method,RequestTarget(address));
     req.Headers=CopyHeaders(headers);
-    req.Body=body;
+    req.Body="";
     req.replace_header("Host",HostHeader(address));
     req.replace_header("Connection","close");
-    var wire=RenderRequest(req).AsBytes();
-    if (wire.Len()==0 || wire.Len()>1048576) { return BoundedFailure("invalid request",false); }
+    var rendered=RenderRequestHead(req,body.Len());
+    if (rendered=="") { return BoundedBinaryFailure("invalid request",false); }
+    var prefix=rendered.AsBytes();
+    if (prefix.Len()+body.Len()>1048576) { return BoundedBinaryFailure("invalid request",false); }
+    var wire=Bytes.New(prefix.Len()+body.Len());
+    if (!binary.copy(wire,0,prefix,0,prefix.Len()) || !binary.copy(wire,prefix.Len(),body,0,body.Len())) { return BoundedBinaryFailure("invalid request",false); }
+    if (wire.Len()==0 || wire.Len()>1048576) { return BoundedBinaryFailure("invalid request",false); }
     var end:int32=-1;
     var index:int32=0;
     while (index+3<wire.Len() && index+4<=65536) {
         if (wire[index]==13 && wire[index+1]==10 && wire[index+2]==13 && wire[index+3]==10) { end=index+4; break; }
         index+=1;
     }
-    if (end<0) { return BoundedFailure("request header limit",false); }
+    if (end<0) { return BoundedBinaryFailure("request header limit",false); }
     var deadline=Time.NowUs()+(timeoutMs as int64)*1000;
     var handle=Net.TryTcpOpen(hostport,timeoutMs);
-    if (handle<=0) { return BoundedFailure("connect failed",false); }
+    if (handle<=0) { return BoundedBinaryFailure("connect failed",false); }
     var poll=new FetchPoll { Data: PollRecord(handle) };
     Net.TcpSetNonblocking(handle,true);
     var sent:int32=0;
@@ -620,10 +703,13 @@ pub fn FetchBounded(method: string, url: string, headers: Map<string, string>, b
         if (count<=0) { break; }
         sent+=count as int32;
     }
-    if (sent!=wire.Len()) { Net.Close(handle); return BoundedFailure(FetchError(deadline,"send failed"),attempted); }
+    if (sent!=wire.Len()) { Net.Close(handle); return BoundedBinaryFailure(FetchError(deadline,"send failed"),attempted); }
     var data=Bytes.New(maxResponseBytes+1);
     var received:int32=0;
     var eof=false;
+    var complete=false;
+    var framing=new FrameScan { HeadEnd:-1, HeadScan:0, Mode:0, Expected:-1, Offset:0, Scan:0, ChunkSize:0, Error:"" };
+    const headOnly=method.ToUpper()=="HEAD";
     while (received<data.Len() && Time.NowUs()<deadline) {
         var count=Net.TryTcpRecvInto(handle,data,received,data.Len()-received);
         if (count==-1) {
@@ -634,7 +720,7 @@ pub fn FetchBounded(method: string, url: string, headers: Map<string, string>, b
                 if (Time.NowUs()<deadline) {
                     var probe=Net.TryTcpRecvInto(handle,data,received,1);
                     if (probe==0) { eof=true; }
-                    else if (probe>0) { received+=probe as int32; continue; }
+                    else if (probe>0) { received+=probe as int32; if (early) { complete=framing.Advance(data,received,maxResponseBytes,headOnly); if (complete || framing.Error!="") { break; } } continue; }
                 }
                 break;
             }
@@ -644,18 +730,36 @@ pub fn FetchBounded(method: string, url: string, headers: Map<string, string>, b
         if (count==0) { eof=true; break; }
         received+=count as int32;
         if (received>maxResponseBytes) { break; }
+        if (early) {
+            complete=framing.Advance(data,received,maxResponseBytes,headOnly);
+            if (complete || framing.Error!="") { break; }
+        }
     }
     Net.Close(handle);
-    if (received>maxResponseBytes) { return BoundedFailure("response limit",true); }
-    if (!eof) { return BoundedFailure(FetchError(deadline,"receive failed"),true); }
+    if (received>maxResponseBytes) { return BoundedBinaryFailure("response limit",true); }
+    if (framing.Error!="") { return BoundedBinaryFailure(framing.Error,true); }
+    if (!eof && !complete) { return BoundedBinaryFailure(FetchError(deadline,"receive failed"),true); }
     var raw=data.Slice(0,received);
-    if (!utf8.valid(raw)) { return BoundedFailure("invalid utf8 response",true); }
-    var parsed=ParseResponseInternal(raw.AsString(),method.ToUpper()=="HEAD");
+    if (!early && !utf8.valid(raw)) { return BoundedBinaryFailure("invalid utf8 response",true); }
+    var parsed=ParseResponseBytesInternal(raw,headOnly);
     if (parsed.Error!="" || parsed.Status<200) {
         var error=parsed.Error; if (error=="") { error="missing final response"; }
-        return new BoundedFetchResult { TransportOk:false, UnknownOutcome:true, Response:BadResponse(parsed.Status,parsed.Headers,error) };
+        return new BoundedBinaryFetchResult { TransportOk:false, UnknownOutcome:true, Response:BadBinaryResponse(parsed.Status,parsed.Headers,error) };
     }
-    return new BoundedFetchResult { TransportOk:true, UnknownOutcome:false, Response:parsed };
+    return new BoundedBinaryFetchResult { TransportOk:true, UnknownOutcome:false, Response:parsed };
+}
+
+// @api Perform one bounded raw binary request to a trusted literal IPv4 endpoint. | 向受信任的 IPv4 端点发送一次有界二进制请求。
+pub fn FetchBytesBounded(method:string,url:string,headers:Map<string,string>,body:bytes,allowedEndpoint:string,timeoutMs:int32,maxResponseBytes:int32) -> BoundedBinaryFetchResult {
+    return FetchBytesInternal(method,url,headers,body,allowedEndpoint,timeoutMs,maxResponseBytes,true);
+}
+// @api Perform one HTTP request to an exact trusted IPv4 endpoint with bounded bytes and a transport deadline; no redirects. | 仅访问调用方信任的精确 IPv4 地址，限制报文字节和传输时间，不自动重定向。
+pub fn FetchBounded(method:string,url:string,headers:Map<string,string>,body:string,allowedEndpoint:string,timeoutMs:int32,maxResponseBytes:int32) -> BoundedFetchResult {
+    var result=FetchBytesInternal(method,url,headers,body.AsBytes(),allowedEndpoint,timeoutMs,maxResponseBytes,false);
+    if (!result.TransportOk) { return new BoundedFetchResult { TransportOk:false, UnknownOutcome:result.UnknownOutcome, Response:BadResponse(result.Response.Status,result.Response.Headers,result.Response.Error) }; }
+    if (!utf8.valid(result.Response.Body)) { return BoundedFailure("invalid utf8 response",true); }
+    var response=new FetchResult { Ok:result.Response.Ok, Status:result.Response.Status, Headers:CopyHeaders(result.Response.Headers), Body:result.Response.Body.AsString(), Error:"" };
+    return new BoundedFetchResult { TransportOk:true, UnknownOutcome:false, Response:response };
 }
 
 // @api Perform a plaintext GET request. | 执行明文 GET 请求。

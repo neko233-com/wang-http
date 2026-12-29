@@ -1,0 +1,109 @@
+import "../src/lib.wang" as http;
+import binary;
+
+fn Join(first:bytes,second:bytes) -> bytes {
+    var data=Bytes.New(first.Len()+second.Len());
+    Assert(binary.copy(data,0,first,0,first.Len()));
+    Assert(binary.copy(data,first.Len(),second,0,second.Len()));
+    return data;
+}
+
+@Test
+fn BinaryParserRetainsRawBytesAndRejectsAmbiguity() {
+    const body=Crypto.HexDecodeBytes("00ff80c3a90d0a");
+    const fixed=http.ParseResponseBytes(Join("HTTP/1.1 200 OK\r\nContent-Length: 7\r\n\r\n".AsBytes(),body));
+    Assert(fixed.Ok); AssertEq(Crypto.HexEncode(fixed.Body),"00ff80c3a90d0a");
+    const chunked=http.ParseResponseBytes(Join(Join("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n7\r\n".AsBytes(),body),"\r\n0\r\nX-Trace: x\r\n\r\n".AsBytes()));
+    Assert(chunked.Ok); AssertEq(Crypto.HexEncode(chunked.Body),"00ff80c3a90d0a");
+    for raw in ["HTTP/1.1 200 OK\r\nContent-Length: 1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n","HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nx","HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nx\r\n0\r\nContent-Length: 1\r\n\r\n","HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\nx"] {
+        const result=http.ParseResponseBytes(raw.AsBytes());
+        Assert(!result.Ok && result.Error!="" && result.Body.Len()==0);
+    }
+}
+
+fn PeerSend(socket:int64,data:bytes) -> bool {
+    var pos:int32=0;
+    while (pos<data.Len()) {
+        var sent=Net.TryTcpSendWindow(socket,data,pos,data.Len()-pos);
+        if (sent<=0) { return false; } pos+=sent as int32;
+    }
+    return true;
+}
+fn BinaryPeer(address:Channel<string>,done:Channel<string>,mode:int32) {
+    const listener=Net.TcpListen("127.0.0.1:0");
+    Net.TcpSetNonblocking(listener,true);
+    address.Send(Net.LocalAddr(listener));
+    const deadline=Time.NowUs()+2000000;
+    var socket=Net.TcpAccept(listener);
+    while (socket==-1 && Time.NowUs()<deadline) { Time.SleepMs(1); socket=Net.TcpAccept(listener); }
+    if (socket<=0) { Net.Close(listener); done.Send("accept_failed"); return; }
+    Net.TcpSetNonblocking(socket,false);
+    Net.SetTimeout(socket,2000);
+    var raw=Bytes.New(1024);
+    var count:int32=0;
+    var head:int32=-1;
+    while (count<raw.Len()) {
+        const got=Net.TryTcpRecvInto(socket,raw,count,raw.Len()-count);
+        if (got<=0) { break; } count+=got as int32;
+        if (head<0) {
+            var i:int32=0;
+            while (i+3<count) { if (raw[i]==13 && raw[i+1]==10 && raw[i+2]==13 && raw[i+3]==10) { head=i+4; break; } i+=1; }
+        }
+        if (head>=0 && count>=head+4) { break; }
+    }
+    var captured="bad request";
+    if (head>=0 && count==head+4 && raw.Slice(0,head).AsString().Contains("Content-Length: 4\r\n")) { captured=Crypto.HexEncode(raw.Slice(head,count)); }
+    const bytesBody=Crypto.HexDecodeBytes("00ff80c3");
+    if (mode==0) {
+        Assert(PeerSend(socket,"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n".AsBytes()));
+        Assert(PeerSend(socket,bytesBody)); Time.SleepMs(400);
+    } else if (mode==1) {
+        Assert(PeerSend(socket,"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\n".AsBytes()));
+        Assert(PeerSend(socket,bytesBody.Slice(0,2))); Time.SleepMs(5);
+        Assert(PeerSend(socket,Join(bytesBody.Slice(2,4),"\r\n0\r\nX-Trace: yes\r\n\r\n".AsBytes()))); Time.SleepMs(400);
+    } else if (mode==2) {
+        Assert(PeerSend(socket,Join("HTTP/1.1 200 OK\r\n\r\n".AsBytes(),bytesBody)));
+    } else if (mode==3) {
+        Assert(PeerSend(socket,Join("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n".AsBytes(),bytesBody)));
+    } else if (mode==4) {
+        Assert(PeerSend(socket,"HTTP/1.1 200 OK\r\nContent-Length: 9999\r\n\r\n".AsBytes()));
+    } else if (mode==5) {
+        Assert(PeerSend(socket,Join("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\n".AsBytes(),bytesBody)));
+    } else {
+        Assert(PeerSend(socket,"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n".AsBytes())); Time.SleepMs(400);
+    }
+    Net.Close(socket); Net.Close(listener); done.Send(captured);
+}
+
+@Test
+fn BinaryFetchCompletesFramedBytesBeforeEofAndRetainsCloseDelimited() {
+    for mode in [0,1,2] {
+        const address:Channel<string> = Channel.Create(1);
+        const done:Channel<string> = Channel.Create(1);
+        wang func BinaryPeer(address,done,mode);
+        const endpoint=address.Receive();
+        const started=Time.NowUs();
+        const result=http.FetchBytesBounded("POST","http://"+endpoint+"/binary",Map.New(),Crypto.HexDecodeBytes("00ff807f"),endpoint,250,1024);
+        const elapsed=Time.NowUs()-started;
+        AssertEq(done.Receive(),"00ff807f");
+        Assert(result.TransportOk && !result.UnknownOutcome && result.Response.Ok);
+        AssertEq(Crypto.HexEncode(result.Response.Body),"00ff80c3");
+        if (mode<2) { Assert(elapsed<350000); }
+    }
+}
+
+@Test
+fn BinaryFetchRejectsTruncationDeclaredCapExcessAndStall() {
+    for mode in [3,4,5,6] {
+        const address:Channel<string> = Channel.Create(1);
+        const done:Channel<string> = Channel.Create(1);
+        wang func BinaryPeer(address,done,mode);
+        const endpoint=address.Receive();
+        const result=http.FetchBytesBounded("POST","http://"+endpoint+"/binary",Map.New(),Crypto.HexDecodeBytes("00ff807f"),endpoint,250,1024);
+        AssertEq(done.Receive(),"00ff807f");
+        Assert(!result.TransportOk && result.UnknownOutcome && result.Response.Body.Len()==0);
+        if (mode==4) { AssertEq(result.Response.Error,"response limit"); }
+        else if (mode==6) { AssertEq(result.Response.Error,"timeout"); }
+        else { AssertEq(result.Response.Error,"content-length mismatch"); }
+    }
+}

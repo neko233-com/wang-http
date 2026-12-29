@@ -59,7 +59,7 @@ The last command uses an ephemeral loopback listener and a project-local scratch
 
 `ParseResponse` and `Fetch` accept one HTTP/1.0 or HTTP/1.1 text response, up to 4 MiB total and 64 KiB of headers. Malformed status/header fields, invalid or conflicting `Content-Length`, transfer encodings other than a single `chunked`, simultaneous length/chunk framing, incomplete chunks, missing zero-chunk/trailer terminators and bytes after the final chunk are rejected. Equal repeated lengths are allowed; valid trailers are checked but not returned. Sizes count UTF-8 bytes, not characters. A rejected response has empty `Body`, `Ok=false` and an error code. HEAD fetches and bodyless statuses require no payload. HTTP interim responses, upgrades, binary body streaming, TLS, and indefinite connection reuse are not implemented. This text transport has not been validated for UTF-8 scalars split across separate socket reads.
 
-[Generated bilingual API reference](docs/API.html) covers all 29 public functions and methods of the main module. Regenerate from source with `wang run tools/GenerateApi.wang` in the repository root.
+[Generated bilingual API reference](docs/API.html) covers all 31 public functions and methods of the main module. Regenerate from source with `wang run tools/GenerateApi.wang` in the repository root.
 
 ### Outbound framing and redirect policy
 
@@ -112,3 +112,11 @@ retry. Bilingual API HTML regenerated, 29 public functions/methods. No real
 external service, TLS, Linux or throughput/production guarantee.
 
 Strict ownership follow-up: request/response header replacement and bounded poll mutation are owner methods; error headers are independent snapshots. Strict package and HTTP consumer checks pass; affected HTTP VM/native suites passed 23/23 each, no server suite rerun at this stage.
+
+## Bounded binary HTTP client
+
+`FetchBytesBounded(method, url, headers, body: bytes, allowedEndpoint, timeoutMs, maxResponseBytes)` is the opt-in raw-body counterpart to the text client. Use it for protobuf, assets and other binary APIs. `Response.Body` is an owned byte buffer; HTTP header fields still require valid UTF-8. `ParseResponseBytes(raw)` validates a complete in-memory response with the same rules. No character transcoding occurs for body bytes.
+
+The exact trusted numeric IPv4 endpoint, 1 MiB serialized request, 64 KiB headers, 4 MiB maximum wire response and 1–60000 ms network deadline remain in force. A single incremental boundary scanner completes known Content-Length or terminated chunked frames without waiting for peer EOF. It checks received excess and closes immediately, never using subsequent bytes as a new response; close-delimited responses require EOF. The final parser rejects contradictory framing, unsupported transfer coding and bad trailers; failures do not publish partial bytes. Interim responses, upgrades, TLS, DNS, streaming larger assets and connection reuse remain outside this bounded API. No redirect or retry; `UnknownOutcome=true` after attempted dispatch if framing/I/O fails. The text `FetchBounded` preserves EOF/UTF-8 behavior.
+
+Local macOS VM and native: three new cases plus 23 affected existing HTTP cases each. Strict package and binary consumer checked. Real small loopback peers verify raw request bytes, split chunked and fixed bodies while peer stays open, closing delimiter, malformed/truncated/oversized data and timeout. No external service or cross-platform acceptance.
