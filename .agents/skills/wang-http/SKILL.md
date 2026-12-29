@@ -9,8 +9,8 @@ description: "Use bounded HTTP/1.1 request/response helpers, router and local st
 Use the exact package API, not a guessed standard-library equivalent.
 
 - Package: `wang-http`, manifest version `0.2.0`, entry `src/lib.wang`.
-- Source revision: `8d4014a854650e86a0be3452c6bdd2f3750ba225` (reviewed source, not a release tag).
-- Catalog source evidence: `2ed83e615e8d610656d9cceb45221002a0f5397c` (historical proof may differ from the source revision).
+- Source revision: `0db1f40e779fc446e7748ef0ea8d0c22ff6cf3c4` (reviewed source, not a release tag).
+- Catalog source evidence: `9d76f3926d21ef76c64b49ae931cf3dc67b659f9` (historical proof may differ from the source revision).
 - Declared dependency aliases: none. Preserve a checked lock and the configured shared cache.
 - Read `wang.toml`, `src/lib.wang`, and `README.md` before implementing a consumer; exact signatures and limitations live there. Relative imports are case-sensitive.
 - For a new consumer, the named-ref descriptor is `http = { git = "https://github.com/neko233-com/wang-http", branch = "main" }` under `[dependencies]`. Verify the resolved commit against the source you reviewed and retain its exact lock. Import with `import http;`. Do not silently update an existing lock.
@@ -21,7 +21,7 @@ Use the exact package API, not a guessed standard-library equivalent.
 
 - Prefer FetchBounded for exact separately trusted IPv4 with total transport deadline, wire caps and no redirect. Check TransportOk versus HTTP status and UnknownOutcome.
 - Use caller-owned local socket fixtures for framing and server tests.
-- PrepareReply validates response payload exclusivity, no-body statuses 204/205/304, exact case-insensitive header policy and ≤4 MiB inline body before consuming the request; malformed descriptors become a fixed 500 without original fields. Trusted file paths only, no user-controlled descriptors. Use `WANG_GATE_COMPILER=wang python3 -B integration/RunServerResponsePolicy.py` for the independent ephemeral local service VM proof.
+- PrepareReply validates response payload exclusivity, no-body statuses 204/205/304, exact case-insensitive header policy and ≤4 MiB inline body before consuming the request; malformed descriptors become a fixed 500 without original fields. Trusted file paths only, no user-controlled descriptors. Use WANG_GATE_COMPILER=wang python3 -B integration/RunServerResponsePolicy.py for independent ephemeral local service VM.
 - For binary bodies use FetchBytesBounded and owned Response.Body bytes; known fixed/chunked responses complete before EOF and the connection closes. ParseResponseBytes validates an already complete binary message.
 - For verified TLS1.3 use the separate https subpackage (see https/README.md and https/.agents/skills/wang-http-https/SKILL.md); pure root helpers do not authenticate peers. Install child and root at one exact application v3 snapshot.
 
@@ -30,6 +30,7 @@ Use the exact package API, not a guessed standard-library equivalent.
 - No TLS in bounded client, no full production server. Legacy Fetch/FetchFollow have different redirect contracts; never automatically replay writes.
 - Binary response cap is 4 MiB total wire, no large-asset streaming or connection reuse; text FetchBounded retains EOF/UTF-8 semantics.
 - Root remains TLS-free. Child HTTPS only verified Linux x64 native musl with explicitly linked trusted archive and DER CA; no DNS, VM/WBC, system CA bundle, other platforms or insecure fallback.
+- Service I/O verified only explicit local service-enabled VM; pure response policy native tested, no native server transport, general request body streaming, concurrent production or external service claim.
 
 ## Local validation
 
