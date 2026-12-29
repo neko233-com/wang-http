@@ -1,6 +1,6 @@
 # Cooperative local HTTP readiness proof / 本地协作式 HTTP 就绪证明
 
-`FetchManyLocalCooperative(requests, timeoutMs, maxResponseBytes, token)`
+`cooperative.FetchManyLocalCooperative(requests, timeoutMs, maxResponseBytes, token)`
 is an explicit, bounded, single-owner **event loop**. It is not Wang
 `async fn` / `await`, not an automatic substitute for existing synchronous
 `FetchBytesBounded`, and not a final coroutine or TLS provider API.
@@ -13,8 +13,8 @@ is an explicit, bounded, single-owner **event loop**. It is not Wang
   real provider. All requests prepared and bounds checked before any connection;
   known credential headers are refused. Never send secrets in the body,
   other headers, or URL over this plaintext synthetic/local transport.
-- Existing `PrepareBinaryRequest`, independent copied wire,
-  `FrameScan.Advance` and `FinishBinaryFrame` are reused; no second HTTP parser.
+- Existing `PrepareHttpBytesRequest`, independent copied wire,
+  `AdvanceBinaryFrame` and `FinishBinaryFrame` are reused; no second HTTP parser.
   Request wire≤1MiB, response raw wire1 byte–4MiB (configured limit), aggregate
   request+allocated response raw buffers≤32MiB. This is a logical raw buffer
   limit, not total heap/RSS; framing and returned bodies can allocate bounded
@@ -41,7 +41,7 @@ Exact Wang1.0.10 compiler SHA256
 `b0b70e536c15cfb93a9718e68f0fd65470ee0edc696f9b744ae5f0246e9d0c5e`,
 stock CWANG=0, physical Mac arm64. Strict root7 modules/278 functions/46
 structs, native fixture9/295/46, ownership clean. Independent Python standard
-library peer in `tests/CooperativeLocalPeer.py` listens only on a random
+library peer in `cooperative/tests/CooperativeLocalPeer.py` listens only on a random
 loopback port; no user service or provider. It refuses duplicate request IDs,
 checks exact binary requests, waits for all expected requests to arrive
 before sending any reply, then interleaves split responses. The client
@@ -67,21 +67,7 @@ sampling is not proof of every transient OS thread lifetime; the driver itself
 contains no task launch. This is a functional readiness observation, not a
 benchmark, coroutine parking, secure provider or production concurrency claim.
 
-Reproduce on supported stock native Mac arm64 using an explicitly owned output
-directory; Python is maintainer/test only, not app runtime dependency:
-
-```sh
-CWANG=0 wang check tests/CooperativeLocalGate.wang
-CWANG=0 wang build-bin tests/CooperativeLocalGate.wang --target macos -o "$OWNED_OUT"
-python3 tests/CooperativeLocalPeer.py "$OWNED_OUT/wang-http"
-```
-
-Pass mode names after binary path to run only an affected mode. The peer
-cleans its exact child/server; remove only your own output afterward. No
-external compiler/SDK/archive, no TLS/credentials, no paid calls. Actual
-coroutine-first ADK requires a verified await-ready primitive and
-suspension-safe owned provider state, then integration with the verified
-TLS provider; do not silently substitute this local driver.
+The native cohort moved mechanically into the explicitly selected `cooperative/` package. Normal root consumers no longer import its native-only readiness owner. Exact compiler `09803fa81da7b752a2cfe614bfb803eafa09d39b3b8a08ba068ea1d35592686e`: root strict 7/271/43, root RetryAfterMetadata WBC1/1; relocated child direct-source stock Mac native `be42bc08f00328fa9ff6423bdb8bb04428e3a8d12af8f8c77c1cd95de89bb966` actual independent 8/8 and 32/32 in flight, one sampled client thread (27 and 6 samples). Other prior modes above were not repeated. For exact typed package installation and gate see [child README](../cooperative/README.md). No language-coroutine claim.
 
 Retry metadata prerequisite: the shared bounded parser now preserves one raw
 case-insensitive Retry-After field (including delta-seconds and HTTP-date;

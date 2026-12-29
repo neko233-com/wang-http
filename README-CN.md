@@ -109,4 +109,4 @@ Host/Content-Length、独立可信名称/数字端点，拒绝TE/Trailer/Expect/
 
 ### 本地协作式就绪（明确的中间阶段）
 
-`FetchManyLocalCooperative` 在一个原生就绪所有者上处理最多64个显式回环 HTTP 请求，无 Task.Launch、无隐藏回退。Mac arm64 实测8个请求同时在途，客户端采样为1个 OS 线程；超时/取消/非法报文以及延迟读取二进制压力通过。[精确范围与复现](docs/CooperativeLocal.md)。不是 Wang async/await、TLS、Windows 或真实供应商验证。
+可选 `cooperative/` 包（`wang-http-cooperative`）提供从根包迁移的 `FetchManyLocalCooperative`，避免普通 HTTP 消费者依赖原生就绪 API。它在一个原生就绪所有者上处理最多64个显式回环 HTTP 请求，无 Task.Launch、无隐藏回退。Mac arm64 实测8个请求同时在途，客户端采样为1个 OS 线程；超时/取消/非法报文以及延迟读取二进制压力通过。[精确范围与复现](docs/CooperativeLocal.md)。不是 Wang async/await、TLS、Windows 或真实供应商验证。

@@ -600,7 +600,8 @@ fn FetchError(deadline: int64, fallback: string) -> string {
     return fallback;
 }
 pub class BoundedBinaryFetchResult { TransportOk:bool; UnknownOutcome:bool; Response:BinaryFetchResponse; }
-fn BoundedBinaryFailure(code:string,uncertain:bool) -> BoundedBinaryFetchResult {
+// @api Produce an empty bounded transport failure with explicit uncertainty. | 生成无正文且明确不确定性的有界传输失败。
+pub fn BoundedBinaryFailure(code:string,uncertain:bool) -> BoundedBinaryFetchResult {
     return new BoundedBinaryFetchResult { TransportOk:false, UnknownOutcome:uncertain, Response:BadBinaryResponse(0,Map.New(),code) };
 }
 // Narrow opt-in PUT interim: at most one HTTP/1.1 100, no body/framing,
@@ -742,6 +743,10 @@ fn PrepareBinaryRequest(method:string,url:string,headers:Map<string,string>,body
         if (!endpoint.ok || !NumericIpv4(endpoint.host) || endpoint.port=="" || endpoint.path!="" || endpoint.has_query || endpoint.has_fragment || AddressPort(endpoint)<=0 || AddressPort(endpoint)!=AddressPort(address) || allowedEndpoint!=endpoint.host+":"+ToString(AddressPort(endpoint))) { return BadPreparedRequest("endpoint not allowed"); }
     }
     return PrepareBinaryWire(method,address,headers,body,allowedEndpoint);
+}
+// @api Prepare exact bounded literal IPv4 HTTP wire bytes; no network. | 准备有界 IPv4 HTTP 报文字节，不联网。
+pub fn PrepareHttpBytesRequest(method:string,url:string,headers:Map<string,string>,body:bytes,allowedEndpoint:string)->PreparedBinaryRequest {
+    return PrepareBinaryRequest(method,url,headers,body,allowedEndpoint,"",false);
 }
 // @api Prepare exact HTTPS wire bytes with independently trusted name and dial endpoint; no network. | 按独立可信主机名和连接端点准备 HTTPS 报文字节，不联网。
 pub fn PrepareHttpsBytesRequest(method:string,url:string,headers:Map<string,string>,body:bytes,allowedEndpoint:string,trustedName:string) -> PreparedBinaryRequest {
@@ -1050,161 +1055,4 @@ pub fn PrepareHttpsFixedLengthPut(url:string,headers:Map<string,string>,length:i
     for i in 0..keys.Len(){const name=keys.Get(i);const lower=name.ToLower();if(lower!="host"&&lower!="connection"&&lower!="content-length"){text+=name+": "+headers.Get(name)+CRLF();}}
     text+="Host: "+host+CRLF()+"Connection: close"+CRLF()+"Content-Length: "+decimal+CRLF()+CRLF();const head=text.AsBytes();if(head.Len()>65536){return badFixedPut("request header limit");}
     return new PreparedFixedLengthPut{Ok:true,Error:"",Head:head,Endpoint:allowedEndpoint,ContentLength:length};
-}
-
-// Explicit local cooperative readiness cohort. This is an owner-driven event
-// loop, not Wang async/await or an implicit fallback for FetchBytesBounded.
-pub class CooperativeLocalRequest {
-    Method:string; Url:string; Headers:Map<string,string>; Body:bytes; AllowedEndpoint:string;
-}
-pub class CooperativeLocalBatch {
-    Accepted:bool; Code:string; PeakOpen:int32; Results:List<BoundedBinaryFetchResult>;
-}
-class CooperativeSlot {
-    Index:int32; Endpoint:string; Wire:bytes; HeadOnly:bool; Data:bytes; Scanner:FrameScan;
-    Handle:int64; Phase:int32; Sent:int32; Received:int32; Attempted:bool; Error:string;
-    fn Finish(owner:int64,code:string)->bool {
-        var good=true;
-        if(self.Handle>0){
-            if(Net.TcpReadySet(owner,self.Index,0,0)!=1){good=false;}
-            Net.Close(self.Handle);self.Handle=0;
-        }
-        self.Error=code;self.Phase=4;return good;
-    }
-    fn Start(owner:int64,deadline:int64)->bool {
-        const remaining=deadline-Time.NowUs();
-        if(remaining<=0){self.Error="timeout";self.Phase=4;return true;}
-        const millis=((remaining+999)/1000) as int32;
-        self.Handle=Net.TryTcpOpenStart(self.Endpoint,millis);
-        if(self.Handle<=0){self.Error="connect failed";self.Phase=4;self.Handle=0;return true;}
-        self.Phase=1;
-        if(Net.TcpReadySet(owner,self.Index,self.Handle,2)!=1){Net.Close(self.Handle);self.Handle=0;self.Phase=4;self.Error="readiness registration failed";return false;}
-        return true;
-    }
-    fn Advance(owner:int64,mask:int32,limit:int32)->bool {
-        if(mask/16%2!=0){return self.Finish(owner,"invalid readiness");}
-        if(self.Phase==1){
-            const connected=Net.TryTcpOpenFinish(self.Handle);
-            if(connected<0){return self.Finish(owner,"connect failed");}
-            if(connected==1){self.Phase=2;}
-            return true;
-        }
-        const terminal=mask/4%2!=0||mask/8%2!=0;
-        if(self.Phase==2){
-            if(mask/2%2==0){if(terminal){return self.Finish(owner,"send failed");}return true;}
-            var size=self.Wire.Len()-self.Sent;
-            if(size>65536){size=65536;}
-            self.Attempted=true;
-            const got=Net.TryTcpSendWindow(self.Handle,self.Wire,self.Sent,size);
-            if(got==-1){if(terminal){return self.Finish(owner,"send failed");}return true;}
-            if(got<=0||got>size){return self.Finish(owner,"send failed");}
-            self.Sent+=got as int32;
-            if(self.Sent==self.Wire.Len()){
-                self.Phase=3;
-                if(Net.TcpReadySet(owner,self.Index,self.Handle,1)!=1){self.Finish(owner,"readiness registration failed");return false;}
-            }
-            return true;
-        }
-        if(self.Phase==3){
-            if(mask%2==0&&!terminal){return true;}
-            var size=self.Data.Len()-self.Received;
-            if(size>65536){size=65536;}
-            const got=Net.TryTcpRecvInto(self.Handle,self.Data,self.Received,size);
-            if(got==-1){if(terminal){return self.Finish(owner,"receive failed");}return true;}
-            if(got<0||got>size){return self.Finish(owner,"receive failed");}
-            if(got==0){return self.Finish(owner,"");}
-            self.Received+=got as int32;
-            if(self.Received>limit){return self.Finish(owner,"response limit");}
-            const complete=self.Scanner.Advance(self.Data,self.Received,limit,self.HeadOnly);
-            if(self.Scanner.Error!=""){return self.Finish(owner,self.Scanner.Error);}
-            if(complete){return self.Finish(owner,"");}
-        }
-        return true;
-    }
-    fn Outcome()->BoundedBinaryFetchResult {
-        if(self.Error!=""){return BoundedBinaryFailure(self.Error,self.Attempted);}
-        return FinishBinaryFrame(self.Data.Slice(0,self.Received),self.HeadOnly);
-    }
-}
-fn RefusedCohort(code:string)->CooperativeLocalBatch {
-    return new CooperativeLocalBatch{Accepted:false,Code:code,PeakOpen:0,Results:List.New()};
-}
-fn ReadReadyId(data:bytes,row:int32)->int64 {
-    var value:int64=0;var i:int32=7;
-    while(i>=0){value=value*256+(data[row*16+8+i] as int64);i-=1;}
-    return value;
-}
-fn LocalHeaders(headers:Map<string,string>)->bool {
-    const keys=headers.Keys();
-    for i in 0..keys.Len(){
-        const key=keys.Get(i).ToLower();
-        if(key=="authorization"||key=="proxy-authorization"||key=="cookie"||key=="x-api-key"){return false;}
-    }
-    return true;
-}
-
-// @api Single-owner native readiness cohort, 0–64 explicit loopback HTTP requests, one deadline/cancellation, 32MiB logical raw buffer cap, no redirect/replay/workers or coroutine claim. | 单所有者原生就绪批次，0–64 个显式回环 HTTP 请求，共同期限与取消、原始缓冲上限32MiB，不重定向、重放或启动 worker，非协程声明。
-pub fn FetchManyLocalCooperative(requests:List<CooperativeLocalRequest>,timeoutMs:int32,maxResponseBytes:int32,token:CancellationToken)->CooperativeLocalBatch {
-    const count=requests.Len();
-    if(count>64||timeoutMs<1||timeoutMs>60000||maxResponseBytes<1||maxResponseBytes>4194304){return RefusedCohort("invalid limits");}
-    if(token.IsCancelled()){return RefusedCohort("cancelled");}
-    if(count==0){return new CooperativeLocalBatch{Accepted:true,Code:"",PeakOpen:0,Results:List.New()};}
-    var charge=(count as int64)*((maxResponseBytes as int64)+1);
-    if(charge>33554432){return RefusedCohort("aggregate buffer limit");}
-    const slots:List<CooperativeSlot> = List.New();
-    for i in 0..count{
-        const request=requests.Get(i);
-        if(!request.AllowedEndpoint.StartsWith("127.0.0.1:")||!LocalHeaders(request.Headers)){return RefusedCohort("explicit local credential-free endpoint required");}
-        const prepared=PrepareBinaryRequest(request.Method,request.Url,request.Headers,request.Body,request.AllowedEndpoint,"",false);
-        if(!prepared.Ok){return RefusedCohort(prepared.Error);}
-        charge+=prepared.Wire.Len();
-        if(charge>33554432){return RefusedCohort("aggregate buffer limit");}
-        const wire=Bytes.New(prepared.Wire.Len());
-        if(!binary.copy(wire,0,prepared.Wire,0,wire.Len())){return RefusedCohort("request copy failed");}
-        slots.Push(new CooperativeSlot{Index:i,Endpoint:prepared.Endpoint,Wire:wire,HeadOnly:request.Method.ToUpper()=="HEAD",Data:Bytes.New(maxResponseBytes+1),Scanner:NewBinaryFrameScan(),Handle:0,Phase:0,Sent:0,Received:0,Attempted:false,Error:""});
-    }
-    const created=Net.TcpReadyCreate(count);
-    if(!Result.IsOk(created)){return RefusedCohort(Result.ErrorOr(created,"readiness unsupported"));}
-    const owner=Result.UnwrapOr(created,0 as int64);
-    const deadline=Time.NowUs()+(timeoutMs as int64)*1000;
-    const ready=Bytes.New(count*16);
-    var code="";var peak:int32=0;
-    for i in 0..count{
-        if(token.IsCancelled()){code="cancelled";break;}
-        if(Time.NowUs()>=deadline){code="timeout";break;}
-        if(!slots.Get(i).Start(owner,deadline)){code="readiness registration failed";break;}
-        if(slots.Get(i).Handle>0){peak+=1;}
-    }
-    while(code==""){
-        var active:int32=0;for i in 0..count{if(slots.Get(i).Handle>0){active+=1;}}
-        if(active==0){break;}
-        if(token.IsCancelled()){code="cancelled";break;}
-        const remaining=deadline-Time.NowUs();
-        if(remaining<=0){code="timeout";break;}
-        var millis=((remaining+999)/1000) as int32;if(millis>20){millis=20;}
-        const got=Net.TcpReadyWait(owner,ready,millis);
-        if(got<0||got>count){code="readiness failed";break;}
-        for row in 0..got{
-            if(token.IsCancelled()){code="cancelled";break;}
-            if(Time.NowUs()>=deadline){code="timeout";break;}
-            const position=ready[row*16] as int32;const mask=ready[row*16+4] as int32;
-            if(position>=count||ready[row*16+1]!=0||ready[row*16+2]!=0||ready[row*16+3]!=0||ready[row*16+5]!=0||ready[row*16+6]!=0||ready[row*16+7]!=0||mask<1||mask>31){code="invalid readiness record";break;}
-            const slot=slots.Get(position);
-            if(slot.Handle<=0||slot.Handle!=ReadReadyId(ready,row)){code="stale readiness record";break;}
-            if(!slot.Advance(owner,mask,maxResponseBytes)){code="readiness update failed";break;}
-        }
-    }
-    // A failed registration may retire the owner; explicit close still covers
-    // all owned sockets; no path changes or automatic retries.
-    for i in 0..count{
-        const slot=slots.Get(i);
-        if(slot.Phase!=4){
-            var error=code;if(error==""){error="incomplete cohort";}
-            slot.Finish(owner,error);
-        }
-    }
-    if(Net.TcpReadyClose(owner)!=1&&code==""){code="readiness close failed";}
-    const results:List<BoundedBinaryFetchResult> = List.New();
-    for i in 0..count{results.Push(slots.Get(i).Outcome());}
-    return new CooperativeLocalBatch{Accepted:true,Code:code,PeakOpen:peak,Results:results};
 }

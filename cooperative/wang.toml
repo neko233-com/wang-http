@@ -1,0 +1,8 @@
+[package]
+name = "wang-http-cooperative"
+version = "0.1.0"
+entry = "src/Lib.wang"
+description = "Explicit native single-owner readiness HTTP loopback cohort"
+
+[dependencies]
+http = { git = "https://github.com/neko233-com/wang-http", branch = "main" }

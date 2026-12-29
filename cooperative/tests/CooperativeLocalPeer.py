@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 async def gate(binary, mode):
-    expected = 8 if mode in ("good", "mixed") else 4 if mode == "pressure" else 0 if mode == "preflight" else 1
+    expected = 32 if mode == "good32" else 8 if mode in ("good", "mixed") else 4 if mode == "pressure" else 0 if mode == "preflight" else 1
     arrived = set()
     errors = []
     active = 0
@@ -21,7 +21,7 @@ async def gate(binary, mode):
         if mode == "pressure":
             body = bytes((255-j%256+i)%256 for j in range(65537))
             return b"HTTP/1.1 200 OK\r\nContent-Length: 65537\r\n\r\n" + body
-        if mode == "good" or i == 0:
+        if mode in ("good", "good32") or i == 0:
             return b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\n" + body
         if i == 1:
             return b"HTTP/1.1 200 OK\r\nContent-Type: x/a\r\ncontent-type: x/b\r\nContent-Length: 3\r\n\r\n" + body

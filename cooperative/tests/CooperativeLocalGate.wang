@@ -1,11 +1,12 @@
-import "../src/Lib.wang" as http;
+import "../src/Lib.wang" as cooperative;
+import http;
 import os;
-fn Requests(endpoint:string,count:int32)->List<http.CooperativeLocalRequest>{
-    const rows:List<http.CooperativeLocalRequest> = List.New();
+fn Requests(endpoint:string,count:int32)->List<cooperative.CooperativeLocalRequest>{
+    const rows:List<cooperative.CooperativeLocalRequest> = List.New();
     for i in 0..count{
         const headers:Map<string,string> = Map.New();headers.Set("Content-Type","application/octet-stream");
         const body=Bytes.New(3);body[0]=0;body[1]=255;body[2]=i;
-        rows.Push(new http.CooperativeLocalRequest{Method:"POST",Url:"http://"+endpoint+"/job/"+ToString(i),Headers:headers,Body:body,AllowedEndpoint:endpoint});
+        rows.Push(new cooperative.CooperativeLocalRequest{Method:"POST",Url:"http://"+endpoint+"/job/"+ToString(i),Headers:headers,Body:body,AllowedEndpoint:endpoint});
     }
     return rows;
 }
@@ -15,11 +16,12 @@ fn ValidRow(row:http.BoundedBinaryFetchResult,index:int32,status:int32){
 }
 fn main(){
     const args=os.args();AssertEq(args.Len(),2);const mode=args.Get(0);const endpoint="127.0.0.1:"+args.Get(1);
-    if(mode=="good"||mode=="mixed"){
-        const requests=Requests(endpoint,8);
-        const batch=http.FetchManyLocalCooperative(requests,2000,256,Cancel.Token());
-        Assert(batch.Accepted);AssertEq(batch.Code,"");AssertEq(batch.PeakOpen,8);AssertEq(batch.Results.Len(),8);
-        if(mode=="good"){for i in 0..8{ValidRow(batch.Results.Get(i),i,200);}}
+    if(mode=="good"||mode=="good32"||mode=="mixed"){
+        var width:int32=8;if(mode=="good32"){width=32;}
+        const requests=Requests(endpoint,width);
+        const batch=cooperative.FetchManyLocalCooperative(requests,2000,256,Cancel.Token());
+        Assert(batch.Accepted);AssertEq(batch.Code,"");AssertEq(batch.PeakOpen,width);AssertEq(batch.Results.Len(),width);
+        if(mode=="good"||mode=="good32"){for i in 0..width{ValidRow(batch.Results.Get(i),i,200);}}
         else{
             ValidRow(batch.Results.Get(0),0,200);ValidRow(batch.Results.Get(4),4,200);ValidRow(batch.Results.Get(6),6,503);
             for i in [1,2,3,5,7]{const row=batch.Results.Get(i);Assert(!row.TransportOk);Assert(row.UnknownOutcome);AssertEq(row.Response.Body.Len(),0);}
@@ -31,7 +33,7 @@ fn main(){
             for j in 0..body.Len(){body[j]=(j+i)%256;}
             requests.Get(i).Body=body;
         }
-        const batch=http.FetchManyLocalCooperative(requests,3000,131072,Cancel.Token());
+        const batch=cooperative.FetchManyLocalCooperative(requests,3000,131072,Cancel.Token());
         Assert(batch.Accepted);AssertEq(batch.Code,"");AssertEq(batch.PeakOpen,4);
         for i in 0..4{
             const row=batch.Results.Get(i);Assert(row.TransportOk);Assert(!row.UnknownOutcome);AssertEq(row.Response.Status,200);
@@ -42,19 +44,19 @@ fn main(){
         const requests=Requests(endpoint,1);
         var token=Cancel.Token();var timeout=150;
         if(mode=="cancel"){token=Cancel.WithTimeout(150);timeout=1000;}
-        const batch=http.FetchManyLocalCooperative(requests,timeout,256,token);
+        const batch=cooperative.FetchManyLocalCooperative(requests,timeout,256,token);
         Assert(batch.Accepted);if(mode=="cancel"){AssertEq(batch.Code,"cancelled");}else{AssertEq(batch.Code,"timeout");}
         AssertEq(batch.Results.Len(),1);Assert(!batch.Results.Get(0).TransportOk);Assert(batch.Results.Get(0).UnknownOutcome);
     }else if(mode=="preflight"){
         const requests=Requests(endpoint,2);requests.Get(1).AllowedEndpoint="192.0.2.1:80";
-        const bad=http.FetchManyLocalCooperative(requests,1000,256,Cancel.Token());Assert(!bad.Accepted);AssertEq(bad.PeakOpen,0);AssertEq(bad.Results.Len(),0);
+        const bad=cooperative.FetchManyLocalCooperative(requests,1000,256,Cancel.Token());Assert(!bad.Accepted);AssertEq(bad.PeakOpen,0);AssertEq(bad.Results.Len(),0);
         const secret=Requests(endpoint,1);secret.Get(0).Headers.Set("Authorization","synthetic-refuse");
-        Assert(!http.FetchManyLocalCooperative(secret,1000,256,Cancel.Token()).Accepted);
+        Assert(!cooperative.FetchManyLocalCooperative(secret,1000,256,Cancel.Token()).Accepted);
         const cancelled=Cancel.Token();cancelled.Cancel();
-        AssertEq(http.FetchManyLocalCooperative(Requests(endpoint,1),1000,256,cancelled).Code,"cancelled");
-        Assert(!http.FetchManyLocalCooperative(Requests(endpoint,64),1000,4194304,Cancel.Token()).Accepted);
-        Assert(!http.FetchManyLocalCooperative(Requests(endpoint,65),1000,256,Cancel.Token()).Accepted);
-        Assert(http.FetchManyLocalCooperative(Requests(endpoint,0),1000,256,Cancel.Token()).Accepted);
+        AssertEq(cooperative.FetchManyLocalCooperative(Requests(endpoint,1),1000,256,cancelled).Code,"cancelled");
+        Assert(!cooperative.FetchManyLocalCooperative(Requests(endpoint,64),1000,4194304,Cancel.Token()).Accepted);
+        Assert(!cooperative.FetchManyLocalCooperative(Requests(endpoint,65),1000,256,Cancel.Token()).Accepted);
+        Assert(cooperative.FetchManyLocalCooperative(Requests(endpoint,0),1000,256,Cancel.Token()).Accepted);
     }else{Assert(false);}
     Io.Println("cooperative-"+mode+"-ok");
 }
