@@ -3,7 +3,7 @@ name: wang-http-cooperative
 description: Explicit single-owner native local HTTP readiness cohort. Not language async or secure transport.
 ---
 
-Use `FetchManyLocalCooperative` for 0–64 explicitly credential-free loopback HTTP requests, common deadline/cancel, 32MiB aggregate raw buffers, canonical root parser/wire and no replay. Explicit native-only package; root consumers use ordinary HTTP. Actual stock0 Mac arm64 direct source 8 and 32 in-flight, sampled one client thread; prior six modes historical. See `README.md` and `../docs/CooperativeLocal.md`. Do not claim WBC, TLS, production or native other platforms.
+Use `FetchManyLocalCooperative` for 0–64 explicitly credential-free loopback HTTP requests, common deadline/cancel, 32MiB aggregate raw buffers, canonical root parser/wire and no replay. Explicit native-only package; root consumers use ordinary HTTP. Actual stock0 Mac arm64 direct source 8 and 32 in-flight, sampled one client thread; prior six modes historical. Exact source90d4488 cold same-snapshot v3 locka22cdfc6 unchanged, strict10/296/46 and distinct stock native actual32/32, sampled one client thread. See `README.md` and `../docs/CooperativeLocal.md`. Do not claim WBC, TLS, production or native other platforms.
 
 <!-- wang-cwang-policy:v2 -->
 ## Native dependency policy
