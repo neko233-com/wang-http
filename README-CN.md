@@ -92,3 +92,9 @@ HTTPS 独立纯策略：`PrepareHttpsBytesRequest` 检查独立可信域名/IP �
 冻结 Wang 1.0.9 Mac arm64：包和调用者严格所有权检查、服务策略 VM/native 各 10/10，独立 Python 客户端对临时本地 service VM 实际 9/9 响应。执行 `WANG_GATE_COMPILER=wang python3 -B integration/RunServerResponsePolicy.py`；未声明原生服务端传输、任意请求体流式处理、高并发、外部服务或跨平台验收。
 
 Exact Wang 1.0.10 macOS arm64 compiler SHA-256 `35f2e625b11b2976bb646ea1b2ea1d656bec898b7ce970b9dbd0c335d49573df`. 受影响范围复验：严格包和调用者、服务响应策略 VM/native 各 10/10、独立 service VM 实际 9/9；不是全量包或原生服务端验收。
+
+`PrepareHttpsFixedLengthPut` 仅准备校验后的HTTPS PUT头，不包含正文
+或联网；1字节至6GiB精确64位Content-Length、头≤64KiB，精确签名
+Host/Content-Length、独立可信名称/数字端点，拒绝TE/Trailer/Expect/
+重复别名或明文。严格7/265/43，纯VM/Native各2/2，5GiB加元数据
+仅逻辑长度，实际头不足1KiB；可选原生流式写者另行验收。

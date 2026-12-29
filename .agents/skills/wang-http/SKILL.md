@@ -38,3 +38,10 @@ Use the exact package API, not a guessed standard-library equivalent.
 - Start with `wang check .`; run only the affected existing test group(s): `tests/BinaryFetch.test.wang`, `tests/Http.test.wang`, `tests/HttpsPolicy.test.wang`, `tests/Server.test.wang`.
 - Example from repo root: `wang test tests/BinaryFetch.test.wang --strict -j 1` and `wang test tests/BinaryFetch.test.wang --strict --native -j 1`. These are commands, not new verification receipts. Use only the changed test group during development; use explicit synthetic/local service fixtures and remove only owned scratch processes/files.
 - If the checked compiler or dependency rejects older syntax, migrate intentionally with tests; never disable ownership to hide a diagnostic. Do not claim TLS, live service, platform or production acceptance beyond actual evidence.
+
+- `PrepareHttpsFixedLengthPut`: pure exact int64 bounded streaming PUT head
+  only, no allocation proportional to body or I/O; 1 byte–6GiB, ≤64KiB
+  head, exact signed Host/Content-Length, no TE/Trailer/Expect aliases.
+  `wang test tests/FixedLengthPut.test.wang --strict -j 1` plus `--native`.
+  Native verified streaming writer is separate, existing FetchBytesBounded
+  cap unchanged.

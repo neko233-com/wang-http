@@ -177,3 +177,12 @@ Focused exact Wang 1.0.10 compiler SHA-256
 strict package check and BinaryFetch VM/native 4/4 each (new duplicate
 case/equal rejection, valid 206, adjacent bounded framing/socket tests).
 No external service or platform acceptance.
+
+`PrepareHttpsFixedLengthPut(url, headers, length, allowedEndpoint, trustedName)`
+prepares only a validated PUT head, **no body and no network**. 1–6GiB
+exact int64 Content-Length, ≤64KiB head, exact supplied signed framing
+Host/Content-Length, independently trusted hostname/numeric endpoint, no
+Transfer-Encoding, Trailer, Expect, duplicate aliases or plaintext.
+Actual strict7/265/43; pure VM/native2/2, including 5GiB+metadata logical
+length with <1KiB head, no large allocation. Optional native streaming
+writer is a separate gate.

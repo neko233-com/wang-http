@@ -34,4 +34,5 @@
 <article id="PrepareReply"><h2><code>pub fn PrepareReply(req: json, res: json) -&gt; json</code></h2><p lang="en">Prepare an exact bounded response or a fixed 500 descriptor before sending.</p><p lang="zh">发送前校验有界响应描述，非法时返回固定 500。</p></article>
 <article id="Reply"><h2><code>pub fn Reply(req: json, res: json) -&gt; json</code></h2><p lang="en">Submit one prepared service response.</p><p lang="zh">发送一次准备好的服务响应。</p></article>
 <article id="Static"><h2><code>pub fn Static(req: json, root: string) -&gt; json</code></h2><p lang="en">Construct an authorized static-file response descriptor.</p><p lang="zh">创建已授权静态文件响应描述。</p></article>
+<article id="PrepareHttpsFixedLengthPut"><h2><code>pub fn PrepareHttpsFixedLengthPut(url:string,headers:Map&lt;string,string&gt;,length:int64,allowedEndpoint:string,trustedName:string)-&gt;PreparedFixedLengthPut</code></h2><p lang="en">Prepare HTTPS PUT head with exact 64-bit Content-Length and trusted endpoint/name, no body/IO.</p><p lang="zh">准备精确64位正文长度及可信端点/名称的HTTPS PUT头，不含正文或IO。</p></article>
 </body></html>

@@ -1003,3 +1003,23 @@ pub fn PrepareReply(req: json, res: json) -> json { return transport.PrepareRepl
 pub fn Reply(req: json, res: json) -> json { return transport.Reply(req, res); }
 // @api Construct an authorized static-file response descriptor. | 创建已授权静态文件响应描述。
 pub fn Static(req: json, root: string) -> json { return transport.Static(req, root); }
+
+// Fixed-length streaming PUT head only. No whole-body allocation or network I/O.
+pub class PreparedFixedLengthPut { Ok:bool; Error:string; Head:bytes; Endpoint:string; ContentLength:int64; }
+fn badFixedPut(code:string)->PreparedFixedLengthPut{return new PreparedFixedLengthPut{Ok:false,Error:code,Head:Bytes.New(0),Endpoint:"",ContentLength:0};}
+// @api Prepare HTTPS PUT head with exact 64-bit Content-Length and trusted endpoint/name, no body/IO. | 准备精确64位正文长度及可信端点/名称的HTTPS PUT头，不含正文或IO。
+pub fn PrepareHttpsFixedLengthPut(url:string,headers:Map<string,string>,length:int64,allowedEndpoint:string,trustedName:string)->PreparedFixedLengthPut{
+    if(length<1||length>6442450944||url.AsBytes().Len()>4096||headers.Keys().Len()>128){return badFixedPut("request limit");}
+    const address=uri.parse(url);
+    if(!address.ok||address.scheme.ToLower()!="https"||address.has_fragment||address.host==""||address.host.StartsWith("[")){return badFixedPut("invalid https URL");}
+    if(trustedName==""||trustedName.Len()>253||address.host.ToLower()!=trustedName.ToLower()){return badFixedPut("hostname not allowed");}
+    const endpoint=uri.parse("https://"+allowedEndpoint);if(!endpoint.ok||!NumericIpv4(endpoint.host)||endpoint.port==""||endpoint.path!=""||endpoint.has_query||endpoint.has_fragment||AddressPort(endpoint)<=0||AddressPort(endpoint)!=AddressPort(address)||allowedEndpoint!=endpoint.host+":"+ToString(AddressPort(endpoint))){return badFixedPut("endpoint not allowed");}
+    if(!FetchHeadersValid(headers,address)||!OriginTargetValid(RequestTarget(address))){return badFixedPut("invalid request headers or target");}
+    const host=HostHeader(address);const decimal=ToString(length);const keys=SortedKeys(headers);var size:int64=0;
+    for i in 0..keys.Len(){const name=keys.Get(i);const lower=name.ToLower();const value=headers.Get(name);size+=name.AsBytes().Len()+value.AsBytes().Len()+4;if(size>65536){return badFixedPut("request header limit");}
+        if((lower=="host"&&value!=host)||(lower=="content-length"&&value!=decimal)){return badFixedPut("signed framing header mismatch");}}
+    var text="PUT "+RequestTarget(address)+" HTTP/1.1"+CRLF();
+    for i in 0..keys.Len(){const name=keys.Get(i);const lower=name.ToLower();if(lower!="host"&&lower!="connection"&&lower!="content-length"){text+=name+": "+headers.Get(name)+CRLF();}}
+    text+="Host: "+host+CRLF()+"Connection: close"+CRLF()+"Content-Length: "+decimal+CRLF()+CRLF();const head=text.AsBytes();if(head.Len()>65536){return badFixedPut("request header limit");}
+    return new PreparedFixedLengthPut{Ok:true,Error:"",Head:head,Endpoint:allowedEndpoint,ContentLength:length};
+}
