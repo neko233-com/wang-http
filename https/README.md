@@ -98,3 +98,34 @@ are independent test-driver tools, not Wang application build/runtime
 dependencies; no live cluster.
 Stock provider actual receipt remains separate until verified; all existing
 native TLS results here are historical external-provider results.
+
+### Actual compiler-owned stock0 TLS runtime (direct-source scope)
+
+Exact HTTP root+HTTPS source `a3198675fd51ebab46e8937aa89146b9d3f8c519`,
+Wang bundled provider compiler1.0.10 SHA256
+`2d636f80a6e14828cda58fc3a7c2a3969fafdee011d8b35389d59b47abb70acf`.
+Explicit CWANG=0, exact committed source exported independently, isolated
+ordinary local-path manifest adapter only; clean HOME and empty PATH check
+and cross-build, no operator archive, no system C compiler. Native Linux
+amd64 ELF SHA256 `3424d09d639e235762850995cdf31bfb9c0c989c3d674b09b0d7831387519c8b`;
+independent prepared Go peer SHA256
+`87cfe54e6ace96ec3d417d25b1be98355d718ea8180d7094b3183d1e13e3bda1`, actual
+12/12 local TLS1.3 modes, wrong CA/name, ALPN/framing, deadlines, truncation,
+redirect refusal and 20 same-process repeated sessions with no replay.
+Actual child only CWANG=0/PATH empty in network-none Kiri ARM64 Linux host
+with amd64 target execution; no physical x64 throughput, live service, user
+credentials, Windows/macOS or other HTTPS profile proof. Strict10/385/54.
+
+**Separate typed-cache gap:** the same exact installed v3 root+HTTPS graph
+resolved2 and passed strict10/385/54, but clean empty PATH build failed before
+link with `E_GIT_PACKAGE_SCOPE cannot run Git for the typed dependency cache`.
+This is a real tool-free package-custody blocker; do not bypass by weakening
+cache verification or silently restoring Git/hosted compiler. The direct
+source proof is not typed-cache acceptance. Optional maintainer reproducer
+`https/scripts/RunDirectStockGate.sh <exact-source-pin>` requires explicit
+CWANG=0, reviewed compiler + SHA (`WANG_GATE_COMPILER`,
+`WANG_GATE_COMPILER_SHA256`) and prebuilt independent peer + SHA; no compiler
+archive. Git only prepares the exact local source archive externally, and
+independent test tools only generate synthetic certs and run the peer. Typed
+`RunNativeGate.sh` remains intentionally fail-closed in empty PATH until the
+compiler-owned package-custody path lands.
