@@ -70,3 +70,5 @@ wang run --service tests/Service.wang
 
 
 2026-12-29：新增 FetchBounded，调用方独立提供允许的精确数字 IPv4:端口；不支持 DNS、HTTPS、重定向或自动重试。共享传输截止时间、字节上限、完整 UTF-8 解码；发送后故障 UnknownOutcome=true、关闭且不返回部分正文。Mac arm64 严格 VM/native 各 30/30，实际本地 TCP 验证拆分 UTF-8、截断、非 UTF-8、超限和超时；未验证外部服务/TLS/跨平台。双语 API HTML 已生成。
+
+严格所有权修正：请求／响应头及有界轮询由所有者自身修改，错误头返回独立快照。严格包及调用者检查通过，受影响 HTTP 测试 VM/Native 各 23/23，本阶段未重跑服务端套件。

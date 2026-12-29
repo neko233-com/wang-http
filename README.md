@@ -110,3 +110,5 @@ valid 404 and un-followed 302, invalid binary/truncated/oversize response
 rejection, and 100 ms stalled POST deadline with one exact request and no
 retry. Bilingual API HTML regenerated, 29 public functions/methods. No real
 external service, TLS, Linux or throughput/production guarantee.
+
+Strict ownership follow-up: request/response header replacement and bounded poll mutation are owner methods; error headers are independent snapshots. Strict package and HTTP consumer checks pass; affected HTTP VM/native suites passed 23/23 each, no server suite rerun at this stage.

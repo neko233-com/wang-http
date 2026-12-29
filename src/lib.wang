@@ -4,16 +4,6 @@ import binary;
 import utf8;
 import uri;
 
-fn ReplaceHeader(headers: Map<string, string>, name: string, value: string) {
-    var keys = headers.Keys();
-    var canonical = name.ToLower();
-    for i in 0..keys.Len() {
-        var key = keys.Get(i);
-        if (key.ToLower() == canonical) { headers.Remove(key); }
-    }
-    headers.Set(name, value);
-}
-
 fn HeaderMapValid(headers: Map<string, string>) -> bool {
     var seen: Map<string, bool> = Map.New();
     var keys = headers.Keys();
@@ -90,8 +80,18 @@ pub class Request {
     Headers: Map<string, string>;
     Body: string;
 
+    fn replace_header(name: string, value: string) {
+        var keys = self.Headers.Keys();
+        var canonical = name.ToLower();
+        for i in 0..keys.Len() {
+            var key = keys.Get(i);
+            if (key.ToLower() == canonical) { self.Headers.Remove(key); }
+        }
+        self.Headers.Set(name, value);
+    }
+
     fn update_header(name: string, value: string) -> Request {
-        ReplaceHeader(self.Headers, name, value);
+        self.replace_header(name, value);
         return new Request { Method: self.Method, Target: self.Target, Headers: CopyHeaders(self.Headers), Body: self.Body };
     }
 }
@@ -102,8 +102,18 @@ pub class Response {
     Headers: Map<string, string>;
     Body: string;
 
+    fn replace_header(name: string, value: string) {
+        var keys = self.Headers.Keys();
+        var canonical = name.ToLower();
+        for i in 0..keys.Len() {
+            var key = keys.Get(i);
+            if (key.ToLower() == canonical) { self.Headers.Remove(key); }
+        }
+        self.Headers.Set(name, value);
+    }
+
     fn update_header(name: string, value: string) -> Response {
-        ReplaceHeader(self.Headers, name, value);
+        self.replace_header(name, value);
         return new Response { Status: self.Status, Reason: self.Reason, Headers: CopyHeaders(self.Headers), Body: self.Body };
     }
 }
@@ -407,7 +417,8 @@ fn DecodeChunked(body: bytes) -> ChunkResult {
 }
 
 fn BadResponse(code: int64, headers: Map<string, string>, error: string) -> FetchResult {
-    return new FetchResult { Ok: false, Status: code, Headers: headers, Body: "", Error: error };
+    const owned = CopyHeaders(headers);
+    return new FetchResult { Ok: false, Status: code, Headers: owned, Body: "", Error: error };
 }
 
 fn ParseResponseInternal(raw: string, headOnly: bool) -> FetchResult {
@@ -487,8 +498,8 @@ pub fn Fetch(method: string, url: string, headers: Map<string, string>, body: st
     var req = NewRequest(method, RequestTarget(address));
     req.Headers = CopyHeaders(headers);
     req.Body = body;
-    ReplaceHeader(req.Headers, "Host", HostHeader(address));
-    ReplaceHeader(req.Headers, "Connection", "close");
+    req.replace_header( "Host", HostHeader(address));
+    req.replace_header( "Connection", "close");
     var wire = RenderRequest(req);
     if (wire == "") { return BadResponse(0, Map.New(), "invalid request"); }
     var hostport = address.host + ":" + ToString(port);
@@ -537,21 +548,24 @@ fn PollRecord(handle: int64) -> bytes {
     for i in 0..8 { result[i] = (id%256) as int32; id = id/256; }
     return result;
 }
-fn WaitFetch(poll: bytes, interest: int32, deadline: int64) -> bool {
-    poll[8] = interest;
-    while (Time.NowUs() < deadline) {
-        var remaining = deadline-Time.NowUs();
-        if (remaining <= 0) { return false; }
-        var wait = Math.Imin(1000,(remaining+999)/1000) as int32;
-        var result = Net.TcpPoll(poll,0,1,wait);
-        if (result < 0) { return false; }
-        if (result > 0) {
-            var mask = poll[12];
-            if (mask >= 4 && (mask%(interest*2)) < interest) { return false; }
-            return Time.NowUs() < deadline;
+class FetchPoll {
+    Data: bytes;
+    fn Wait(interest: int32, deadline: int64) -> bool {
+        self.Data[8] = interest;
+        while (Time.NowUs() < deadline) {
+            var remaining = deadline-Time.NowUs();
+            if (remaining <= 0) { return false; }
+            var wait = Math.Imin(1000,(remaining+999)/1000) as int32;
+            var result = Net.TcpPoll(self.Data,0,1,wait);
+            if (result < 0) { return false; }
+            if (result > 0) {
+                var mask = self.Data[12];
+                if (mask >= 4 && (mask%(interest*2)) < interest) { return false; }
+                return Time.NowUs() < deadline;
+            }
         }
+        return false;
     }
-    return false;
 }
 fn FetchError(deadline: int64, fallback: string) -> string {
     if (Time.NowUs() >= deadline) { return "timeout"; }
@@ -581,8 +595,8 @@ pub fn FetchBounded(method: string, url: string, headers: Map<string, string>, b
     var req = NewRequest(method,RequestTarget(address));
     req.Headers=CopyHeaders(headers);
     req.Body=body;
-    ReplaceHeader(req.Headers,"Host",HostHeader(address));
-    ReplaceHeader(req.Headers,"Connection","close");
+    req.replace_header("Host",HostHeader(address));
+    req.replace_header("Connection","close");
     var wire=RenderRequest(req).AsBytes();
     if (wire.Len()==0 || wire.Len()>1048576) { return BoundedFailure("invalid request",false); }
     var end:int32=-1;
@@ -595,14 +609,14 @@ pub fn FetchBounded(method: string, url: string, headers: Map<string, string>, b
     var deadline=Time.NowUs()+(timeoutMs as int64)*1000;
     var handle=Net.TryTcpOpen(hostport,timeoutMs);
     if (handle<=0) { return BoundedFailure("connect failed",false); }
-    var poll=PollRecord(handle);
+    var poll=new FetchPoll { Data: PollRecord(handle) };
     Net.TcpSetNonblocking(handle,true);
     var sent:int32=0;
     var attempted=false;
     while (sent<wire.Len() && Time.NowUs()<deadline) {
         attempted=true;
         var count=Net.TryTcpSendWindow(handle,wire,sent,wire.Len()-sent);
-        if (count==-1) { if (!WaitFetch(poll,2,deadline)) { break; } continue; }
+        if (count==-1) { if (!poll.Wait(2,deadline)) { break; } continue; }
         if (count<=0) { break; }
         sent+=count as int32;
     }
@@ -614,7 +628,7 @@ pub fn FetchBounded(method: string, url: string, headers: Map<string, string>, b
         var count=Net.TryTcpRecvInto(handle,data,received,data.Len()-received);
         if (count==-1) {
             // READ may be accompanied by HUP; the next read observes EOF.
-            if (!WaitFetch(poll,1,deadline)) {
+            if (!poll.Wait(1,deadline)) {
                 // A terminal readiness without READ may mean orderly EOF; one
                 // nonblocking probe distinguishes it without extending deadline.
                 if (Time.NowUs()<deadline) {
