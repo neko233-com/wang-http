@@ -9,8 +9,8 @@ description: "Use bounded HTTP/1.1 request/response helpers, router and local st
 Use the exact package API, not a guessed standard-library equivalent.
 
 - Package: `wang-http`, manifest version `0.2.0`, entry `src/lib.wang`.
-- Source revision: `9be501bf0fae9df267ceb480c91050b86bba401d` (reviewed source, not a release tag).
-- Catalog source evidence: `9be501bf0fae9df267ceb480c91050b86bba401d` (historical proof may differ from the source revision).
+- Source revision: `8256131006482d9e435421b91d5cdafe757853ac` (reviewed source, not a release tag).
+- Catalog source evidence: `9697fb051a748dc016437ac3d7295254a0d5a1cb` (historical proof may differ from the source revision).
 - Declared dependency aliases: none. Preserve a checked lock and the configured shared cache.
 - Read `wang.toml`, `src/lib.wang`, and `README.md` before implementing a consumer; exact signatures and limitations live there. Relative imports are case-sensitive.
 - For a new consumer, the named-ref descriptor is `http = { git = "https://github.com/neko233-com/wang-http", branch = "main" }` under `[dependencies]`. Verify the resolved commit against the source you reviewed and retain its exact lock. Import with `import http;`. Do not silently update an existing lock.
@@ -26,7 +26,8 @@ Use the exact package API, not a guessed standard-library equivalent.
 - For verified TLS1.3 use the separate https subpackage (see https/README.md and https/.agents/skills/wang-http-https/SKILL.md); pure root helpers do not authenticate peers. Install child and root at one exact application v3 snapshot.
 - ParseResponseBytes rejects repeated case-insensitive Content-Range or ETag including equal values. Range consumers must validate requested window, complete response length and exact representation identity separately.
 - PrepareHttpsFixedLengthPut exact 64-bit fixed-length PUT head only, 1 byte–6GiB, ≤64KiB head, exact host/CL, reject TE/Trailer/Expect aliases. Optional https.OpenFixedLengthPut private writer, ≤65664-byte windows, one absolute deadline, explicit Finish/Abort, no auto replay. Actual native synthetic14/14 with 1MiB+1 generated stream; exact S3+HTTP four-row cold child API strict and no-network receipt, not real service.
-- Explicit bounded PUT Continue lane: FetchPutBytesWithContinueLocal or optional verified native https.FetchPutBytesWithContinue; allow exactly one bodyless HTTP/1.1 100 before strict final, no Expect header, generic 1xx/interim forwarding, redirect/retry, duplicate Location rejects. Ordinary Fetch remains strict. Actual local10/10 each VM/native and independent synthetic TLS12/12, current cold child graph pending.
+- Explicit bounded PUT Continue lane: FetchPutBytesWithContinueLocal or optional verified native https.FetchPutBytesWithContinue; allow exactly one bodyless HTTP/1.1 100 before strict final, no Expect header, generic 1xx/interim forwarding, redirect/retry, duplicate Location rejects. Ordinary Fetch remains strict. Actual local10/10 each VM/native and independent synthetic TLS12/12, exact current HDFS/HTTP four-row cold strict12/441/66, VM oversized declaration refusal, lock unchanged.
+- Optional HTTPS OpenFixedLengthPutWithContinue: private fixed 1B–6GiB logical writer, one explicit bodyless100 before strict final including before streamed body, windows≤65664 and one deadline; ordinary strict writer unchanged. Actual synthetic19/19 native Linux x64 target in Kiri, 1MiB+1 generated, no redirect/replay/Expect. Exact HDFS four-row cold strict12/441/66 and installed child22/12 API provenance.
 
 ## Boundaries
 
