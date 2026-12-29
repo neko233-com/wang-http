@@ -110,6 +110,17 @@
         "summary": "显式关闭打开的传输。",
         "details": "头已尝试发送后远端效果不确定，重复终止不会重新打开。"
       }
+    },
+    {
+      "id": "wang-http-https::function:FetchPutBytesWithContinue",
+      "en": {
+        "summary": "Explicit verified TLS1.3 PUT with optional one bodyless 100 Continue.",
+        "details": "Same bounded request/response, CA/name, numeric endpoint and one deadline as FetchBytesBounded. Reject other 1xx, duplicate/invalid interim, duplicate final Location; no redirect or replay. Synthetic native Linux x64 12 modes."
+      },
+      "zh-CN": {
+        "summary": "显式验证 TLS1.3 PUT，可选一次无正文 100 Continue。",
+        "details": "请求/响应限额、CA/名称、数字端点及单期限与普通 FetchBytesBounded 一致。拒绝其他 1xx、重复或非法临时响应及重复最终 Location；无跳转或重放。Linux x64 原生合成 12 模式。"
+      }
     }
   ]
 }

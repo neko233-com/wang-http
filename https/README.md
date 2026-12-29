@@ -71,3 +71,6 @@ Installed HTTP child API20 entries/10 reviewed matches direct entries and
 deterministic EN/ZH Check; provenance inventory SHA256
 `dd667694117e22fbfe8ce95145c44ea04f06a20d2db3fbd9f2558d34d0e729c9`.
 1.6MiB owned cold scratch cleaned; native14/14 separate source proof above.
+
+- `FetchPutBytesWithContinue(url,headers,body,endpoint,trustedName,caDer,timeoutMs,maxResponseBytes)`: explicit verified TLS1.3 PUT only, optional one bodyless HTTP/1.1 100 response and strict final; no Expect, redirect, replay, or generic interim. Reject framing headers/interim duplicates, 101/103, missing final, duplicate final Location. Ordinary FetchBytesBounded unchanged. Actual independent Linux x64 Kiri synthetic 12/12, wrong CA/name no HTTP; strict10/377/54, compiler SHA2dcb5f22773..., ELF SHA256 1f0a432d1e09b043126b999d4a2ecdd6e1365e6fe962142f8b4e65d6e8321d94. Run `scripts/RunContinueGate.sh <exact-public-pin>` with reviewed compiler/archive; no real service.
+- 显式 HTTPS PUT 允许严格的一次无正文100临时响应，不转发临时头、不跳转或重放；普通接口保持严格。独立 Linux x64 12/12，非真实服务证明。
