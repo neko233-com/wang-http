@@ -107,3 +107,17 @@ fn BinaryFetchRejectsTruncationDeclaredCapExcessAndStall() {
         else { AssertEq(result.Response.Error,"content-length mismatch"); }
     }
 }
+
+@Test
+fn BinaryParserRejectsDuplicateRangeIdentity() {
+    for raw in [
+        "HTTP/1.1 206 Partial Content\r\nContent-Length: 1\r\nContent-Range: bytes 0-0/1\r\ncontent-range: bytes 1-1/2\r\n\r\nx",
+        "HTTP/1.1 206 Partial Content\r\nContent-Length: 1\r\nETag: \"one\"\r\netag: \"one\"\r\n\r\nx"
+    ] {
+        const result=http.ParseResponseBytes(raw.AsBytes());
+        Assert(!result.Ok && result.Body.Len()==0);
+        AssertEq(result.Error,"duplicate singular response header");
+    }
+    const good=http.ParseResponseBytes("HTTP/1.1 206 Partial Content\r\nContent-Length: 1\r\nContent-Range: bytes 0-0/1\r\nETag: \"one\"\r\n\r\nx".AsBytes());
+    Assert(good.Ok);AssertEq(good.Headers.Get("content-range"),"bytes 0-0/1");
+}

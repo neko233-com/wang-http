@@ -468,6 +468,11 @@ fn ParseResponseBytesInternal(data: bytes, headOnly: bool) -> BinaryFetchRespons
         var value = line.Substr(colon + 1, line.Len() - colon - 1);
         if (!IsHeaderName(rawName) || !ValidFieldValue(value)) { return BadBinaryResponse(code, headers, "bad header"); }
         value = value.Trim();
+        // A range response and entity identity are singular fields. Preserve
+        // fail-closed callers rather than silently retaining a second value.
+        if ((name == "content-range" || name == "etag") && headers.Has(name)) {
+            return BadBinaryResponse(code, headers, "duplicate singular response header");
+        }
         if (name == "content-length") {
             var current = DecimalSize(value, 9223372036854775807);
             if (current < 0 || (length >= 0 && length != current)) { return BadBinaryResponse(code, headers, "bad content-length"); }

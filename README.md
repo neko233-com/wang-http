@@ -162,3 +162,18 @@ server transport, arbitrary request-body streaming, concurrent service
 load/timeout, external service or cross-platform claim in this stage.
 
 Exact Wang 1.0.10 macOS arm64 compiler SHA-256 `35f2e625b11b2976bb646ea1b2ea1d656bec898b7ce970b9dbd0c335d49573df`. Affected recheck: strict package/consumer, server-policy VM/native 10/10 each and independent service VM 9/9 actual responses. No full package/native server recheck.
+
+### Exact range response identity
+
+The binary response parser rejects duplicate case-insensitive `Content-Range`
+and `ETag` fields, even equal repeated values, before returning body data.
+These singular fields must not be silently replaced in a response map.
+Range clients must independently validate requested bounds, exact representation
+identity and returned body length; this is not a range downloader or ETag
+content-integrity guarantee.
+
+Focused exact Wang 1.0.10 compiler SHA-256
+`b0f1664c7dc80e63d75d9bc056843f7ec85a7c25c75868f59c0381fcb2a8baed`:
+strict package check and BinaryFetch VM/native 4/4 each (new duplicate
+case/equal rejection, valid 206, adjacent bounded framing/socket tests).
+No external service or platform acceptance.
