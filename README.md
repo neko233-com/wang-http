@@ -59,7 +59,7 @@ The last command uses an ephemeral loopback listener and a project-local scratch
 
 `ParseResponse` and `Fetch` accept one HTTP/1.0 or HTTP/1.1 text response, up to 4 MiB total and 64 KiB of headers. Malformed status/header fields, invalid or conflicting `Content-Length`, transfer encodings other than a single `chunked`, simultaneous length/chunk framing, incomplete chunks, missing zero-chunk/trailer terminators and bytes after the final chunk are rejected. Equal repeated lengths are allowed; valid trailers are checked but not returned. Sizes count UTF-8 bytes, not characters. A rejected response has empty `Body`, `Ok=false` and an error code. HEAD fetches and bodyless statuses require no payload. HTTP interim responses, upgrades, binary body streaming, TLS, and indefinite connection reuse are not implemented. This text transport has not been validated for UTF-8 scalars split across separate socket reads.
 
-[Generated bilingual API reference](docs/API.html) covers all 31 public functions and methods of the main module. Regenerate from source with `wang run tools/GenerateApi.wang` in the repository root.
+[Generated bilingual API reference](docs/API.html) covers all 35 public functions and methods of the main module. Regenerate from source with `wang run tools/GenerateApi.wang` in the repository root.
 
 ### Outbound framing and redirect policy
 
@@ -120,3 +120,9 @@ Strict ownership follow-up: request/response header replacement and bounded poll
 The exact trusted numeric IPv4 endpoint, 1 MiB serialized request, 64 KiB headers, 4 MiB maximum wire response and 1–60000 ms network deadline remain in force. A single incremental boundary scanner completes known Content-Length or terminated chunked frames without waiting for peer EOF. It checks received excess and closes immediately, never using subsequent bytes as a new response; close-delimited responses require EOF. The final parser rejects contradictory framing, unsupported transfer coding and bad trailers; failures do not publish partial bytes. Interim responses, upgrades, TLS, DNS, streaming larger assets and connection reuse remain outside this bounded API. No redirect or retry; `UnknownOutcome=true` after attempted dispatch if framing/I/O fails. The text `FetchBounded` preserves EOF/UTF-8 behavior.
 
 Local macOS VM and native: three new cases plus 23 affected existing HTTP cases each. Strict package and binary consumer checked. Real small loopback peers verify raw request bytes, split chunked and fixed bodies while peer stays open, closing delimiter, malformed/truncated/oversized data and timeout. No external service or cross-platform acceptance.
+
+## Transport-independent HTTPS admission and framing
+
+`PrepareHttpsBytesRequest` is pure: requires a trusted DNS/IP certificate identity matching the URL, a separate canonical IPv4:port dial target matching the URL port, and legal outbound headers. It serializes one raw HTTP/1.1 request but performs no network I/O. `NewBinaryFrameScan`, `AdvanceBinaryFrame`, `FinishBinaryFrame` expose the same monotonic framing and final validation used by the bounded plaintext binary client. Pass one owned, stable accumulating receive prefix with a fixed cap and HEAD policy; discard it after completion/error. Never mutate a previously accepted prefix or reuse the scanner across connections. These helpers do not implement TLS or authenticate a server; use only with a verified TLS transport. Root remains TLS-free.
+
+Pure policy and scanner acceptance: two targeted VM/native tests and 26 affected prior local HTTP tests each.

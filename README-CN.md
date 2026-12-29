@@ -59,7 +59,7 @@ wang run --service tests/Service.wang
 
 `ParseResponse`、`Fetch` 接受单条 HTTP/1.0 或 HTTP/1.1 文本响应，总计最大 4 MiB、头部最大 64 KiB。拒绝无效状态行和响应头、非法或冲突 Content-Length、不支持的传输编码、长度和 chunked 同时存在、不完整分块、缺少零分块与结束行，以及结束分块之后的多余字节。相同的重复长度允许；合法 trailer 只校验，不返回。长度按 UTF-8 字节计算，不按字符数。拒绝时正文为空，`Ok=false` 并返回固定错误信息。HEAD 及无正文状态必须无载荷。尚未实现中间响应、协议升级、二进制正文流式读取、TLS、长期复用连接；未验证 UTF-8 字符被多个 socket 读取分开的场景。
 
-[自动生成双语 API 文档](docs/API.html) 覆盖主模块 31 个公开函数与方法。在仓库根目录运行 `wang run tools/GenerateApi.wang` 即可重新生成。
+[自动生成双语 API 文档](docs/API.html) 覆盖主模块 35 个公开函数与方法。在仓库根目录运行 `wang run tools/GenerateApi.wang` 即可重新生成。
 
 ### 出站报文与重定向约定
 
@@ -78,3 +78,5 @@ wang run --service tests/Service.wang
 `FetchBytesBounded` 支持原始请求和响应 `bytes`，用于 protobuf、小型资源和二进制协议；`ParseResponseBytes` 解析已有的完整报文。正文不经字符转码；响应头仍需有效 UTF-8。精确可信数字 IPv4 端点、1 MiB 请求、64 KiB 头部、最多 4 MiB 响应报文和 1–60000 ms 传输截止时间均保留。Content-Length 或完整 chunked 结束时立即关闭返回，不等待对端 EOF；无明确长度的关闭定界响应必须等待 EOF。拒绝已收到的多余字节、混用 TE/CL、无效 trailer 与截断，不返回部分正文，也不复用连接。发送后失败 `UnknownOutcome=true`，不自动重试或重定向。原有文本 API 保留 EOF 和 UTF-8 行为。
 
 Mac VM/native 各 3 个新用例及 23 个受影响旧用例通过，严格所有权包和调用者检查通过；仅为本地小型 TCP 验证，不代表真实服务、TLS、跨平台或大资源流式下载。
+
+HTTPS 独立纯策略：`PrepareHttpsBytesRequest` 检查独立可信域名/IP 身份及数字 IPv4:端口（端口必须与 URL 一致），生成原始 HTTP 请求但不联网。`NewBinaryFrameScan`、`AdvanceBinaryFrame`、`FinishBinaryFrame` 共享有界报文扫描和最终校验；每条响应使用独立且单调增长的缓冲区、固定上限及 HEAD 策略。根模块仍无 TLS 依赖，策略不能替代 TLS 认证。

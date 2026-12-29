@@ -23,7 +23,7 @@ fn OriginTargetValid(target: string) -> bool {
 }
 
 fn AddressPort(address: uri.Address) -> int64 {
-    if (address.port == "") { return 80; }
+    if (address.port == "") { if (address.scheme.ToLower()=="https") { return 443; } return 80; }
     return DecimalSize(address.port, 65535);
 }
 
@@ -53,8 +53,8 @@ fn FetchHeadersValid(headers: Map<string, string>, address: uri.Address) -> bool
         if (name == "connection" && value.Trim().ToLower() != "close") { return false; }
         if (name == "upgrade" || name == "proxy-connection" || name == "expect" || name == "proxy-authorization") { return false; }
         if (name == "host") {
-            var host = uri.parse("http://" + value);
-            if (!SameOrigin(host, address) || host.path != "" || host.has_query || host.has_fragment) { return false; }
+            var host = uri.parse(address.scheme+"://" + value);
+            if (!host.ok || host.host.ToLower()!=address.host.ToLower() || AddressPort(host)!=AddressPort(address) || host.path != "" || host.has_query || host.has_fragment) { return false; }
         }
     }
     return true;
@@ -600,10 +600,14 @@ fn BoundedBinaryFailure(code:string,uncertain:bool) -> BoundedBinaryFetchResult 
 }
 // Incremental wire boundary scanner. Never interprets chunk data as line data.
 // Final strict decoder validates the complete envelope before publishing body.
-class FrameScan {
+pub class FrameScan {
     HeadEnd:int32; HeadScan:int32; Mode:int32; Expected:int64;
     Offset:int32; Scan:int32; ChunkSize:int32; Error:string;
+    LastUsed:int32; Limit:int32; HeadOnly:bool;
     fn Advance(data:bytes,used:int32,limit:int32,headOnly:bool) -> bool {
+        if (self.Error!="") { return false; }
+        if (used<self.LastUsed || limit<1 || limit>4194304 || used>limit || used>data.Len() || self.HeadScan<0 || self.HeadScan>used || self.Offset<0 || self.Offset>used || self.Scan<0 || self.Scan>used || (self.Limit!=0 && (self.Limit!=limit || self.HeadOnly!=headOnly))) { self.Error="invalid scan window"; return false; }
+        self.LastUsed=used; self.Limit=limit; self.HeadOnly=headOnly;
         if (self.HeadEnd<0) {
             while (self.HeadScan+3<used && self.HeadScan<=65536) {
                 var pos=self.HeadScan;
@@ -650,45 +654,78 @@ class FrameScan {
         return false;
     }
 }
-fn FetchBytesInternal(method:string,url:string,headers:Map<string,string>,body:bytes,allowedEndpoint:string,timeoutMs:int32,maxResponseBytes:int32,early:bool) -> BoundedBinaryFetchResult {
-    if (timeoutMs<1 || timeoutMs>60000 || maxResponseBytes<1 || maxResponseBytes>4194304) { return BoundedBinaryFailure("invalid limits",false); }
-    if (url.AsBytes().Len()>4096 || body.Len()>1048576 || headers.Keys().Len()>128) { return BoundedBinaryFailure("request limit",false); }
-    var address = uri.parse(url);
-    if (!address.ok || address.scheme.ToLower()!="http" || !NumericIpv4(address.host) || address.has_fragment) {
-        return BoundedBinaryFailure("literal IPv4 http endpoint required",false);
+// @api Create a fresh incremental scanner per bounded HTTP response. | 为单条有界 HTTP 响应创建增量扫描器。
+pub fn NewBinaryFrameScan() -> FrameScan { return new FrameScan { HeadEnd:-1, HeadScan:0, Mode:0, Expected:-1, Offset:0, Scan:0, ChunkSize:0, Error:"", LastUsed:0, Limit:0, HeadOnly:false }; }
+// @api Scan a monotonic received prefix; complete true, or inspect scanner Error. | 扫描单调递增的接收前缀，完成返回真或检查 Error。
+pub fn AdvanceBinaryFrame(scanner:FrameScan,data:bytes,used:int32,limit:int32,headOnly:bool) -> bool {
+    return scanner.Advance(data,used,limit,headOnly);
+}
+// @api Finalize one exact HTTP reply including HEAD semantics; no partial body on failure. | 完成一条确切 HTTP 应答（含 HEAD），失败不返回部分正文。
+pub fn FinishBinaryFrame(data:bytes,headOnly:bool) -> BoundedBinaryFetchResult {
+    var parsed=ParseResponseBytesInternal(data,headOnly);
+    if (parsed.Error!="" || parsed.Status<200) {
+        var error=parsed.Error; if (error=="") { error="missing final response"; }
+        return new BoundedBinaryFetchResult { TransportOk:false, UnknownOutcome:true, Response:BadBinaryResponse(parsed.Status,parsed.Headers,error) };
     }
-    var port = AddressPort(address);
-    if (port<=0) { return BoundedBinaryFailure("invalid endpoint",false); }
-    var hostport = address.host+":"+ToString(port);
-    // Exact trusted endpoint is supplied independently of the untrusted URL.
-    if (hostport!=allowedEndpoint) { return BoundedBinaryFailure("endpoint not allowed",false); }
+    return new BoundedBinaryFetchResult { TransportOk:true, UnknownOutcome:false, Response:parsed };
+}
+pub class PreparedBinaryRequest { Ok:bool; Error:string; Wire:bytes; Endpoint:string; }
+fn BadPreparedRequest(error:string) -> PreparedBinaryRequest {
+    return new PreparedBinaryRequest { Ok:false, Error:error, Wire:Bytes.New(0), Endpoint:"" };
+}
+fn PrepareBinaryWire(method:string,address:uri.Address,headers:Map<string,string>,body:bytes,endpoint:string) -> PreparedBinaryRequest {
     var headerBytes:int64=0;
     var names=headers.Keys();
     for i in 0..names.Len() {
         var key=names.Get(i);
         headerBytes+=key.AsBytes().Len()+headers.Get(key).AsBytes().Len()+4;
-        if (headerBytes>65536) { return BoundedBinaryFailure("request header limit",false); }
+        if (headerBytes>65536) { return BadPreparedRequest("request header limit"); }
     }
-    if (!FetchHeadersValid(headers,address)) { return BoundedBinaryFailure("invalid request headers",false); }
+    if (!FetchHeadersValid(headers,address)) { return BadPreparedRequest("invalid request headers"); }
     var req = NewRequest(method,RequestTarget(address));
     req.Headers=CopyHeaders(headers);
     req.Body="";
     req.replace_header("Host",HostHeader(address));
     req.replace_header("Connection","close");
     var rendered=RenderRequestHead(req,body.Len());
-    if (rendered=="") { return BoundedBinaryFailure("invalid request",false); }
+    if (rendered=="") { return BadPreparedRequest("invalid request"); }
     var prefix=rendered.AsBytes();
-    if (prefix.Len()+body.Len()>1048576) { return BoundedBinaryFailure("invalid request",false); }
+    if (prefix.Len()+body.Len()>1048576) { return BadPreparedRequest("invalid request"); }
     var wire=Bytes.New(prefix.Len()+body.Len());
-    if (!binary.copy(wire,0,prefix,0,prefix.Len()) || !binary.copy(wire,prefix.Len(),body,0,body.Len())) { return BoundedBinaryFailure("invalid request",false); }
-    if (wire.Len()==0 || wire.Len()>1048576) { return BoundedBinaryFailure("invalid request",false); }
-    var end:int32=-1;
-    var index:int32=0;
-    while (index+3<wire.Len() && index+4<=65536) {
-        if (wire[index]==13 && wire[index+1]==10 && wire[index+2]==13 && wire[index+3]==10) { end=index+4; break; }
-        index+=1;
+    if (!binary.copy(wire,0,prefix,0,prefix.Len()) || !binary.copy(wire,prefix.Len(),body,0,body.Len())) { return BadPreparedRequest("invalid request"); }
+    if (wire.Len()==0 || wire.Len()>1048576) { return BadPreparedRequest("invalid request"); }
+    if (prefix.Len()>65536) { return BadPreparedRequest("request header limit"); }
+    return new PreparedBinaryRequest { Ok:true, Error:"", Wire:wire, Endpoint:endpoint };
+}
+fn PrepareBinaryRequest(method:string,url:string,headers:Map<string,string>,body:bytes,allowedEndpoint:string,trustedName:string,secure:bool) -> PreparedBinaryRequest {
+    if (url.AsBytes().Len()>4096 || body.Len()>1048576 || headers.Keys().Len()>128) { return BadPreparedRequest("request limit"); }
+    var address=uri.parse(url);
+    if (!secure) {
+        if (!address.ok || address.scheme.ToLower()!="http" || !NumericIpv4(address.host) || address.has_fragment) { return BadPreparedRequest("literal IPv4 http endpoint required"); }
+        var port=AddressPort(address);
+        if (port<=0) { return BadPreparedRequest("invalid endpoint"); }
+        if (address.host+":"+ToString(port)!=allowedEndpoint) { return BadPreparedRequest("endpoint not allowed"); }
+    } else {
+        // DNS resolution is not performed. The independent authenticated
+        // URI identity and separately trusted numeric dial target must agree
+        // on port. Reject userinfo, fragments, IPv6 and hostname variation.
+        if (!address.ok || address.scheme.ToLower()!="https" || address.has_fragment || address.host=="" || address.host.StartsWith("[")) { return BadPreparedRequest("invalid https URL"); }
+        if (trustedName=="" || trustedName.Len()>253 || address.host.ToLower()!=trustedName.ToLower()) { return BadPreparedRequest("hostname not allowed"); }
+        var endpoint=uri.parse("https://"+allowedEndpoint);
+        if (!endpoint.ok || !NumericIpv4(endpoint.host) || endpoint.port=="" || endpoint.path!="" || endpoint.has_query || endpoint.has_fragment || AddressPort(endpoint)<=0 || AddressPort(endpoint)!=AddressPort(address) || allowedEndpoint!=endpoint.host+":"+ToString(AddressPort(endpoint))) { return BadPreparedRequest("endpoint not allowed"); }
     }
-    if (end<0) { return BoundedBinaryFailure("request header limit",false); }
+    return PrepareBinaryWire(method,address,headers,body,allowedEndpoint);
+}
+// @api Prepare exact HTTPS wire bytes with independently trusted name and dial endpoint; no network. | 按独立可信主机名和连接端点准备 HTTPS 报文字节，不联网。
+pub fn PrepareHttpsBytesRequest(method:string,url:string,headers:Map<string,string>,body:bytes,allowedEndpoint:string,trustedName:string) -> PreparedBinaryRequest {
+    return PrepareBinaryRequest(method,url,headers,body,allowedEndpoint,trustedName,true);
+}
+fn FetchBytesInternal(method:string,url:string,headers:Map<string,string>,body:bytes,allowedEndpoint:string,timeoutMs:int32,maxResponseBytes:int32,early:bool) -> BoundedBinaryFetchResult {
+    if (timeoutMs<1 || timeoutMs>60000 || maxResponseBytes<1 || maxResponseBytes>4194304) { return BoundedBinaryFailure("invalid limits",false); }
+    var prepared=PrepareBinaryRequest(method,url,headers,body,allowedEndpoint,"",false);
+    if (!prepared.Ok) { return BoundedBinaryFailure(prepared.Error,false); }
+    var wire=prepared.Wire;
+    var hostport=prepared.Endpoint;
     var deadline=Time.NowUs()+(timeoutMs as int64)*1000;
     var handle=Net.TryTcpOpen(hostport,timeoutMs);
     if (handle<=0) { return BoundedBinaryFailure("connect failed",false); }
@@ -708,7 +745,7 @@ fn FetchBytesInternal(method:string,url:string,headers:Map<string,string>,body:b
     var received:int32=0;
     var eof=false;
     var complete=false;
-    var framing=new FrameScan { HeadEnd:-1, HeadScan:0, Mode:0, Expected:-1, Offset:0, Scan:0, ChunkSize:0, Error:"" };
+    var framing=NewBinaryFrameScan();
     const headOnly=method.ToUpper()=="HEAD";
     while (received<data.Len() && Time.NowUs()<deadline) {
         var count=Net.TryTcpRecvInto(handle,data,received,data.Len()-received);
@@ -741,12 +778,7 @@ fn FetchBytesInternal(method:string,url:string,headers:Map<string,string>,body:b
     if (!eof && !complete) { return BoundedBinaryFailure(FetchError(deadline,"receive failed"),true); }
     var raw=data.Slice(0,received);
     if (!early && !utf8.valid(raw)) { return BoundedBinaryFailure("invalid utf8 response",true); }
-    var parsed=ParseResponseBytesInternal(raw,headOnly);
-    if (parsed.Error!="" || parsed.Status<200) {
-        var error=parsed.Error; if (error=="") { error="missing final response"; }
-        return new BoundedBinaryFetchResult { TransportOk:false, UnknownOutcome:true, Response:BadBinaryResponse(parsed.Status,parsed.Headers,error) };
-    }
-    return new BoundedBinaryFetchResult { TransportOk:true, UnknownOutcome:false, Response:parsed };
+    return FinishBinaryFrame(raw,headOnly);
 }
 
 // @api Perform one bounded raw binary request to a trusted literal IPv4 endpoint. | 向受信任的 IPv4 端点发送一次有界二进制请求。
