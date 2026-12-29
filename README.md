@@ -160,3 +160,5 @@ one reply per handle. Run `python3 -B integration/RunServerResponsePolicy.py`
 with `WANG_GATE_COMPILER` pointing to a service-enabled compiler. No native
 server transport, arbitrary request-body streaming, concurrent service
 load/timeout, external service or cross-platform claim in this stage.
+
+Exact Wang 1.0.10 macOS arm64 compiler SHA-256 `35f2e625b11b2976bb646ea1b2ea1d656bec898b7ce970b9dbd0c335d49573df`. Affected recheck: strict package/consumer, server-policy VM/native 10/10 each and independent service VM 9/9 actual responses. No full package/native server recheck.
