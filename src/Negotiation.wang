@@ -1,6 +1,6 @@
 // Pure HTTP policy. Untrusted payloads cannot supply transport controls.
 fn Text(obj: json, key: string) -> string {
-    let value = Json.Get(obj, key);
+    const value = Json.Get(obj, key);
     if (Json.Type(value) != "string") { return ""; }
     return Json.AsString(value);
 }
@@ -11,15 +11,15 @@ pub fn Header(req: json, name: string) -> string {
 }
 
 pub fn MatchRoute(req: json, pattern: string) -> json {
-    let path = Text(req, "path");
+    const path = Text(req, "path");
     if (!path.StartsWith("/") || !pattern.StartsWith("/")) { return Json.Null(); }
-    let parts = path.Split("/");
-    let slots = pattern.Split("/");
+    const parts = path.Split("/");
+    const slots = pattern.Split("/");
     if (parts.Len() != slots.Len()) { return Json.Null(); }
-    let params = Json.Object();
+    const params = Json.Object();
     for i in 0..slots.Len() {
-        let slot = slots.Get(i);
-        let part = parts.Get(i);
+        const slot = slots.Get(i);
+        const part = parts.Get(i);
         if (slot.StartsWith(":") || slot == "*") {
             var key = "splat";
             if (slot != "*") { key = slot.Substr(1, slot.Len() - 1); }
@@ -35,10 +35,10 @@ pub fn MatchRoute(req: json, pattern: string) -> json {
 fn PositiveQuality(value: string) -> bool {
     if (value == "1") { return true; }
     if (value.Len() < 2 || value.Len() > 5 || !(value.StartsWith("0.") || value.StartsWith("1."))) { return false; }
-    let one = value.StartsWith("1.");
+    const one = value.StartsWith("1.");
     var allowed = one;
     for i in 2..value.Len() {
-        let c = value.Substr(i, 1);
+        const c = value.Substr(i, 1);
         if (c < "0" || c > "9" || (one && c != "0")) { return false; }
         if (c != "0") { allowed = true; }
     }
@@ -46,14 +46,14 @@ fn PositiveQuality(value: string) -> bool {
 }
 
 fn AllowsGzip(header: string) -> bool {
-    let tokens = header.ToLower().Split(",");
+    const tokens = header.ToLower().Split(",");
     var wildcard = false;
     for i in 0..tokens.Len() {
-        let pair = tokens.Get(i).Split(";");
-        let coding = pair.Get(0).Trim();
+        const pair = tokens.Get(i).Split(";");
+        const coding = pair.Get(0).Trim();
         var allowed = pair.Len() == 1;
         if (pair.Len() == 2) {
-            let weight = pair.Get(1).Split("=");
+            const weight = pair.Get(1).Split("=");
             allowed = weight.Len() == 2 && weight.Get(0).Trim() == "q" && PositiveQuality(weight.Get(1).Trim());
         }
         if (coding == "gzip") { return allowed; }
@@ -69,7 +69,7 @@ fn Opaque(tag: string) -> string {
 
 fn NotModified(header: string, tag: string) -> bool {
     if (header.Trim() == "*") { return true; }
-    let choices = header.Split(",");
+    const choices = header.Split(",");
     for i in 0..choices.Len() {
         if (Opaque(choices.Get(i).Trim()) == Opaque(tag)) { return true; }
     }
@@ -81,25 +81,25 @@ fn SafeValue(value: string) -> bool {
 }
 
 fn InvalidReply(req: json) -> json {
-    let out = Json.Parse(r#"{"status":500,"headers":{"Content-Type":"text/plain"},"text":"Invalid response"}"#);
+    const out = Json.Parse(r#"{"status":500,"headers":{"Content-Type":"text/plain"},"text":"Invalid response"}"#);
     Json.Set(out, "rid", Json.Get(req, "rid"));
     return out;
 }
 
 pub fn PrepareReply(req: json, res: json) -> json {
-    let code = Json.Get(res, "status");
+    const code = Json.Get(res, "status");
     if (Json.Type(code) != "int" || Json.AsI64(code) < 200 || Json.AsI64(code) > 599) { return InvalidReply(req); }
     var headers = Json.Get(res, "headers");
     if (Json.Type(headers) == "null") { headers = Json.Object(); }
     if (Json.Type(headers) != "object") { return InvalidReply(req); }
-    let keys = Json.Keys(headers);
+    const keys = Json.Keys(headers);
     var typeSet = false;
     var vary = "";
     var tag = Text(res, "etag");
     for i in 0..keys.Len() {
-        let name = keys.Get(i);
-        let key = name.ToLower();
-        let value = Text(headers, name);
+        const name = keys.Get(i);
+        const key = name.ToLower();
+        const value = Text(headers, name);
         if (name == "" || name.Contains(":") || name.Contains(" ") || name.Contains("\t")
             || !SafeValue(name) || !SafeValue(value) || Json.Type(Json.Get(headers, name)) != "string"
             || key == "content-length" || key == "transfer-encoding") { return InvalidReply(req); }
@@ -112,13 +112,13 @@ pub fn PrepareReply(req: json, res: json) -> json {
         }
     }
     if (!SafeValue(tag)) { return InvalidReply(req); }
-    let method = Text(req, "method");
-    let file = Text(res, "file");
-    let out = Json.Object();
+    const method = Text(req, "method");
+    const file = Text(res, "file");
+    const out = Json.Object();
     Json.Set(out, "rid", Json.Get(req, "rid"));
     Json.Set(out, "status", code);
     if (tag != "") { Json.Put(headers, "ETag", Json.FromString(tag)); }
-    let canCompress = Json.Stringify(Json.Get(res, "gzip")) == "true";
+    const canCompress = Json.Stringify(Json.Get(res, "gzip")) == "true";
     if (canCompress) {
         if (vary == "") {
             Json.Put(headers, "Vary", Json.FromString("Accept-Encoding"));
@@ -136,7 +136,7 @@ pub fn PrepareReply(req: json, res: json) -> json {
     if (file != "") {
         Json.Put(headers, "Accept-Ranges", Json.FromString("bytes"));
         if (method == "GET" && Json.AsI64(code) == 200) {
-            let check = Header(req, "if-range");
+            const check = Header(req, "if-range");
             if (check == "" || (tag == check && !tag.StartsWith("W/"))) {
                 range = Header(req, "range");
                 if (Json.Has(res, "range")) { range = Text(res, "range"); }
@@ -158,10 +158,10 @@ pub fn PrepareReply(req: json, res: json) -> json {
 
 pub fn SafePath(path: string) -> bool {
     if (!path.StartsWith("/") || path.Len() > 4096 || !SafeValue(path)) { return false; }
-    let pieces = path.Substr(1, path.Len() - 1).Split("/");
+    const pieces = path.Substr(1, path.Len() - 1).Split("/");
     if (pieces.Len() > 64) { return false; }
     for i in 0..pieces.Len() {
-        let part = pieces.Get(i);
+        const part = pieces.Get(i);
         if (part == "" || part.StartsWith(".") || part.EndsWith(".") || part.EndsWith(" ")
             || part.Contains("\\") || part.Contains("%") || part.Contains(":") || part.Contains("?")
             || part.Contains("#")) { return false; }
@@ -170,7 +170,7 @@ pub fn SafePath(path: string) -> bool {
 }
 
 pub fn Mime(path: string) -> string {
-    let p = path.ToLower();
+    const p = path.ToLower();
     if (p.EndsWith(".html")) { return "text/html; charset=utf-8"; }
     if (p.EndsWith(".css")) { return "text/css; charset=utf-8"; }
     if (p.EndsWith(".js") || p.EndsWith(".mjs")) { return "text/javascript; charset=utf-8"; }

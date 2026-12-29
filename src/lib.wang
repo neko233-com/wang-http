@@ -75,10 +75,10 @@ fn FetchHeadersValid(headers: Map<string, string>, address: uri.Address) -> bool
 fn CRLF() -> string { return Crypto.HexDecode("0d0a"); }
 
 fn CopyHeaders(headers: Map<string, string>) -> Map<string, string> {
-    let result: Map<string, string> = Map.New();
-    let names = headers.Keys();
+    const result: Map<string, string> = Map.New();
+    const names = headers.Keys();
     for i in 0..names.Len() {
-        let key = names.Get(i);
+        const key = names.Get(i);
         result.Set(key, headers.Get(key));
     }
     return result;
@@ -119,11 +119,11 @@ pub fn SetHeader(req: Request, name: string, value: string) -> Request {
 }
 
 fn SortedKeys(m: Map<string, string>) -> List<string> {
-    let keys: List<string> = List.New();
-    let raw = m.Keys();
+    const keys: List<string> = List.New();
+    const raw = m.Keys();
     var i: int64 = 0;
     while (i < raw.Len()) {
-        let k: string = raw.Get(i as int32);
+        const k: string = raw.Get(i as int32);
         var j: int64 = 0;
         var placed: bool = false;
         while (j < keys.Len()) {
@@ -140,11 +140,11 @@ fn SortedKeys(m: Map<string, string>) -> List<string> {
 pub fn RenderRequest(req: Request) -> string {
     if (!IsHeaderName(req.Method) || !OriginTargetValid(req.Target) || !HeaderMapValid(req.Headers)) { return ""; }
     var out: string = req.Method + " " + req.Target + " HTTP/1.1" + CRLF();
-    let keys = SortedKeys(req.Headers);
+    const keys = SortedKeys(req.Headers);
     var i: int64 = 0;
     while (i < keys.Len()) {
         if (keys.Get(i as int32).ToLower() != "content-length") {
-            let k: string = keys.Get(i as int32);
+            const k: string = keys.Get(i as int32);
             out += k + ": " + req.Headers.Get(k) + CRLF();
         }
         i += 1;
@@ -171,10 +171,10 @@ pub fn RenderResponse(res: Response) -> string {
     var bodyless = res.Status < 200 || res.Status == 204 || res.Status == 304;
     if (bodyless && res.Body != "") { return ""; }
     var out: string = "HTTP/1.1 " + "{res.Status}" + " " + res.Reason + CRLF();
-    let keys = SortedKeys(res.Headers);
+    const keys = SortedKeys(res.Headers);
     var i: int64 = 0;
     while (i < keys.Len()) {
-        let k: string = keys.Get(i as int32);
+        const k: string = keys.Get(i as int32);
         if (k.ToLower() != "content-length") {
             out += k + ": " + res.Headers.Get(k) + CRLF();
         }
@@ -188,16 +188,16 @@ pub fn RenderResponse(res: Response) -> string {
 
 // @api Extract raw query key and value pairs, last duplicate wins. | 提取原始查询参数，重复键以后者为准。
 pub fn ParseTarget(target: string) -> Map<string, string> {
-    let out: Map<string, string> = Map.New();
-    let qpos: int64 = target.IndexOf("?");
+    const out: Map<string, string> = Map.New();
+    const qpos: int64 = target.IndexOf("?");
     if (qpos < 0) { return out; }
-    let query: string = target.Substr((qpos + 1) as int32, target.Len() - (qpos + 1) as int32);
-    let parts = query.Split("&");
+    const query: string = target.Substr((qpos + 1) as int32, target.Len() - (qpos + 1) as int32);
+    const parts = query.Split("&");
     var i: int64 = 0;
     while (i < parts.Len()) {
-        let pair: string = parts.Get(i as int32);
+        const pair: string = parts.Get(i as int32);
         if (pair != "") {
-            let eq: int64 = pair.IndexOf("=");
+            const eq: int64 = pair.IndexOf("=");
             if (eq >= 0) {
                 out.Set(pair.Substr(0, eq as int32), pair.Substr((eq + 1) as int32, pair.Len() - (eq + 1) as int32));
             } else {
@@ -210,7 +210,7 @@ pub fn ParseTarget(target: string) -> Map<string, string> {
 }
 
 fn PathOf(target: string) -> string {
-    let q: int64 = target.IndexOf("?");
+    const q: int64 = target.IndexOf("?");
     if (q >= 0) { return target.Substr(0, q as int32); }
     return target;
 }
@@ -233,28 +233,28 @@ pub class Router {
 
     // @api Register a segment route on Router. | 在 Router 上注册分段路由。
     pub fn Add(method: string, pattern: string, handler: int64) -> void {
-        let m: string = method.ToUpper();
-        let r = new Route { Method: m, Pattern: pattern, Handler: handler };
+        const m: string = method.ToUpper();
+        const r = new Route { Method: m, Pattern: pattern, Handler: handler };
         self.Routes.Push(r);
     }
 
     // @api Match the request method and segment path on Router. | 在 Router 上匹配请求方法和分段路径。
     pub fn Match(method: string, target: string) -> Match {
-        let m: string = method.ToUpper();
-        let path: string = PathOf(target);
-        let req_segs = path.Split("/");
+        const m: string = method.ToUpper();
+        const path: string = PathOf(target);
+        const req_segs = path.Split("/");
         var method_miss: bool = false;
         var i: int64 = 0;
         while (i < self.Routes.Len()) {
-            let route: Route = self.Routes.Get(i as int32);
-            let pat_segs = route.Pattern.Split("/");
+            const route: Route = self.Routes.Get(i as int32);
+            const pat_segs = route.Pattern.Split("/");
             if (pat_segs.Len() == req_segs.Len()) {
-                let params: Map<string, string> = Map.New();
+                const params: Map<string, string> = Map.New();
                 var matched: bool = true;
                 var j: int64 = 0;
                 while (j < pat_segs.Len()) {
-                    let ps: string = pat_segs.Get(j as int32);
-                    let rs: string = req_segs.Get(j as int32);
+                    const ps: string = pat_segs.Get(j as int32);
+                    const rs: string = req_segs.Get(j as int32);
                     if (ps.StartsWith(":")) {
                         if (rs == "") { matched = false; break; }
                         params.Set(ps.Substr(1, ps.Len() - 1), rs);
@@ -514,13 +514,13 @@ pub fn Fetch(method: string, url: string, headers: Map<string, string>, body: st
 
 // @api Perform a plaintext GET request. | 执行明文 GET 请求。
 pub fn Get(url: string) -> FetchResult {
-    let headers: Map<string, string> = Map.New();
+    const headers: Map<string, string> = Map.New();
     return Fetch("GET", url, headers, "");
 }
 
 // @api POST a JSON text body. | POST JSON 文本正文。
 pub fn PostJson(url: string, body: string) -> FetchResult {
-    let headers: Map<string, string> = Map.New();
+    const headers: Map<string, string> = Map.New();
     headers.Set("Content-Type", "application/json");
     return Fetch("POST", url, headers, body);
 }
@@ -543,8 +543,8 @@ pub fn FetchFollow(method: string, url: string, headers: Map<string, string>, bo
     var current_headers: Map<string, string> = headers;
     var hops: int64 = 0;
     while (true) {
-        let res: FetchResult = Fetch(current_method, current_url, current_headers, current_body);
-        let redirect: bool = res.Status == 301 || res.Status == 302 || res.Status == 303 || res.Status == 307 || res.Status == 308;
+        const res: FetchResult = Fetch(current_method, current_url, current_headers, current_body);
+        const redirect: bool = res.Status == 301 || res.Status == 302 || res.Status == 303 || res.Status == 307 || res.Status == 308;
         if (!redirect || res.Error != "") { return res; }
         if (!res.Headers.Has("location")) {
             return new FetchResult { Ok: false, Status: res.Status, Headers: res.Headers, Body: res.Body, Error: "redirect without location" };
@@ -552,7 +552,7 @@ pub fn FetchFollow(method: string, url: string, headers: Map<string, string>, bo
         if (hops >= max_redirects) {
             return new FetchResult { Ok: false, Status: res.Status, Headers: res.Headers, Body: res.Body, Error: "too many redirects" };
         }
-        let location: string = res.Headers.Get("location");
+        const location: string = res.Headers.Get("location");
         if (location == "") {
             return new FetchResult { Ok: false, Status: res.Status, Headers: res.Headers, Body: res.Body, Error: "empty redirect location" };
         }
@@ -580,14 +580,14 @@ fn FormEscape(text: string) -> string {
     var out: string = "";
     var i: int64 = 0;
     while (i < text.Len()) {
-        let c: string = text.Substr(i as int32, 1);
-        let keep: bool = (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || (c >= "0" && c <= "9") || c == "-" || c == "_" || c == "." || c == "~";
+        const c: string = text.Substr(i as int32, 1);
+        const keep: bool = (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || (c >= "0" && c <= "9") || c == "-" || c == "_" || c == "." || c == "~";
         if (keep) {
             out += c;
         } else if (c == " ") {
             out += "+";
         } else {
-            let hex: string = Crypto.HexEncode(c).ToUpper();
+            const hex: string = Crypto.HexEncode(c).ToUpper();
             var j: int64 = 0;
             while (j + 1 < hex.Len()) {
                 out += "%" + hex.Substr(j as int32, 2);
@@ -601,13 +601,13 @@ fn FormEscape(text: string) -> string {
 
 // @api Encode sorted form query fields. | 按键顺序编码表单字段。
 pub fn EncodeForm(params: Map<string, string>) -> string {
-    let keys = params.Keys();
-    let sorted: List<string> = List.New();
+    const keys = params.Keys();
+    const sorted: List<string> = List.New();
     var i: int64 = 0;
     while (i < keys.Len()) { sorted.Push(keys.Get(i as int32)); i += 1; }
     var a: int64 = 1;
     while (a < sorted.Len()) {
-        let cur: string = sorted.Get(a as int32);
+        const cur: string = sorted.Get(a as int32);
         var b: int64 = a - 1;
         while (b >= 0 && sorted.Get(b as int32) > cur) {
             sorted.Set((b + 1) as int32, sorted.Get(b as int32));
@@ -619,7 +619,7 @@ pub fn EncodeForm(params: Map<string, string>) -> string {
     var out: string = "";
     i = 0;
     while (i < sorted.Len()) {
-        let k: string = sorted.Get(i as int32);
+        const k: string = sorted.Get(i as int32);
         if (i > 0) { out += "&"; }
         out += FormEscape(k) + "=" + FormEscape(params.Get(k));
         i += 1;
@@ -629,7 +629,7 @@ pub fn EncodeForm(params: Map<string, string>) -> string {
 
 // @api POST URL-encoded form fields. | POST URL 编码表单字段。
 pub fn PostForm(url: string, params: Map<string, string>) -> FetchResult {
-    let headers: Map<string, string> = Map.New();
+    const headers: Map<string, string> = Map.New();
     headers.Set("Content-Type", "application/x-www-form-urlencoded");
     return Fetch("POST", url, headers, EncodeForm(params));
 }
@@ -658,10 +658,10 @@ pub fn EncodeMultipart(boundary: string, fields: Map<string, string>, files: Lis
     var b: string = boundary;
     if (b == "") { b = "----WangFormBoundary7MA4YWxkTrZu0gW"; }
     var out: string = "";
-    let sorted: List<string> = SortedKeys(fields);
+    const sorted: List<string> = SortedKeys(fields);
     var i: int64 = 0;
     while (i < sorted.Len()) {
-        let k: string = sorted.Get(i as int32);
+        const k: string = sorted.Get(i as int32);
         out += "--" + b + "\r\n";
         out += "Content-Disposition: form-data; name=\"" + HeaderToken(k) + "\"\r\n\r\n";
         out += fields.Get(k) + "\r\n";
@@ -669,7 +669,7 @@ pub fn EncodeMultipart(boundary: string, fields: Map<string, string>, files: Lis
     }
     var f: int64 = 0;
     while (f < files.Len()) {
-        let file: FormFile = files.Get(f as int32);
+        const file: FormFile = files.Get(f as int32);
         var ctype: string = file.content_type;
         if (ctype == "") { ctype = "application/octet-stream"; }
         out += "--" + b + "\r\n";
@@ -684,8 +684,8 @@ pub fn EncodeMultipart(boundary: string, fields: Map<string, string>, files: Lis
 
 // @api POST multipart with caller-provided boundary. | 按调用方边界 POST multipart 正文。
 pub fn PostMultipartWithBoundary(url: string, fields: Map<string, string>, files: List<FormFile>, boundary: string) -> FetchResult {
-    let mp: Multipart = EncodeMultipart(boundary, fields, files);
-    let headers: Map<string, string> = Map.New();
+    const mp: Multipart = EncodeMultipart(boundary, fields, files);
+    const headers: Map<string, string> = Map.New();
     headers.Set("Content-Type", mp.ContentType);
     return Fetch("POST", url, headers, mp.Body);
 }

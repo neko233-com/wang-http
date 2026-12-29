@@ -19,12 +19,12 @@ httpx = { git = "https://github.com/neko233-com/wang-http", tag = "v0.2.0" }
 import httpx;
 
 fn main() {
-    let port = httpx.Listen("127.0.0.1:6882");
+    const port = httpx.Listen("127.0.0.1:6882");
     AssertEq(Json.Type(port), "int");
     while (true) {
-        let req = httpx.Accept(500);
+        const req = httpx.Accept(500);
         if (Json.Type(req) == "object") {
-            let reply = Json.Parse(r#"{"status":200,"data":{"ok":true},"gzip":true}"#);
+            const reply = Json.Parse(r#"{"status":200,"data":{"ok":true},"gzip":true}"#);
             httpx.Reply(req, reply);
         }
     }
@@ -64,3 +64,6 @@ wang run --service tests/Service.wang
 ### 出站报文与重定向约定
 
 `RenderRequest`、`RenderResponse` 收到非法方法、目标、状态、原因、响应头、重复报文头、CR/LF 注入或不支持的传输编码时返回空串。库自行计算 Content-Length；POST/PUT/PATCH 空正文明确写零长度。无正文状态不得携带载荷。`Fetch` 在连接前校验 URI 和报文头，缺省端口为 80，支持仅含查询的目标；拒绝 Host 不匹配、Upgrade、Expect、代理连接或代理授权以及非 close 的 Connection。目标使用 ASCII URI（非 ASCII 值需百分号编码）。重定向使用 Wang URI 模块解析，仅允许相同 HTTP 主机与端口、去除 fragment、保留 HEAD，转 GET 时去除正文相关头部。应用仍须自行限制用户可控的初始目标地址。
+
+
+2026-12-29：旧声明迁移到 `const`；当前 Mac arm64 编译器严格 VM/native 各 26/26。

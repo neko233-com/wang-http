@@ -19,12 +19,12 @@ Run `wang get --update` from the package root. Save the following as `Main.wang`
 import httpx;
 
 fn main() {
-    let port = httpx.Listen("127.0.0.1:6882");
+    const port = httpx.Listen("127.0.0.1:6882");
     AssertEq(Json.Type(port), "int");
     while (true) {
-        let req = httpx.Accept(500);
+        const req = httpx.Accept(500);
         if (Json.Type(req) == "object") {
-            let reply = Json.Parse(r#"{"status":200,"data":{"ok":true},"gzip":true}"#);
+            const reply = Json.Parse(r#"{"status":200,"data":{"ok":true},"gzip":true}"#);
             httpx.Reply(req, reply);
         }
     }
@@ -64,3 +64,8 @@ The last command uses an ephemeral loopback listener and a project-local scratch
 ### Outbound framing and redirect policy
 
 `RenderRequest` and `RenderResponse` return an empty string for invalid method/target/status/reason, invalid or duplicate header names, CR/LF injection or unsupported transfer framing. The library computes Content-Length; POST/PUT/PATCH with no body emits zero. Bodyless status responses cannot contain payload. `Fetch` validates the URI and headers before socket connection, defaults to port 80, builds query-only targets correctly, and rejects Host mismatches, Upgrade, Expect, proxy connection/authorization or non-close Connection headers. URL targets are ASCII URI references with percent escapes; use encoded values. The redirect resolver uses the Wang URI module, accepts only the same HTTP host/port, strips fragments, retains HEAD and drops body-specific headers when switching to GET. This does not authorize arbitrary initial endpoints; applications must restrict user-controlled destination URLs themselves.
+
+
+2026-12-29: canonical Wang `const` declaration migration. Current Mac arm64
+compiler passed strict VM/native targeted suites 26/26 each. This receipt
+does not add production transport, TLS or cross-platform guarantees.

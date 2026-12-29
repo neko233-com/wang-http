@@ -20,24 +20,24 @@ pub fn MatchRoute(req: json, pattern: string) -> json {
 }
 
 fn Command(req: json) -> json {
-    let cmd = Json.Object();
+    const cmd = Json.Object();
     Json.Set(cmd, "rid", Json.Get(req, "rid"));
     return cmd;
 }
 
 pub fn ReadJson(req: json, limit: int64) -> json {
     if (limit < 0 || limit > 16777216) { return Json.Null(); }
-    let cmd = Command(req);
+    const cmd = Command(req);
     Json.Set(cmd, "limit", Json.FromI64(limit));
     return Sys.HttpBody(cmd);
 }
 
 pub fn Multipart(req: json, dir: string, maxFiles: int64, maxBytes: int64) -> json {
-    let mime = Header(req, "content-type");
+    const mime = Header(req, "content-type");
     if (!mime.ToLower().StartsWith("multipart/form-data;") || dir == "" || maxFiles <= 0 || maxBytes <= 0) {
         return Json.Null();
     }
-    let cmd = Command(req);
+    const cmd = Command(req);
     Json.Set(cmd, "type", Json.FromString(mime));
     Json.Set(cmd, "dir", Json.FromString(dir));
     Json.Set(cmd, "maxFiles", Json.FromI64(maxFiles));
@@ -60,28 +60,28 @@ fn Missing() -> json {
 // Only public front-end assets under the caller's trusted root are eligible.
 // Reject all symlinks rather than following them to an accidental private target.
 pub fn Static(req: json, root: string) -> json {
-    let method = Json.AsString(Json.Get(req, "method"));
+    const method = Json.AsString(Json.Get(req, "method"));
     if (method != "GET" && method != "HEAD") {
         return Json.Parse(r#"{"status":405,"text":"Method not allowed","headers":{"Allow":"GET, HEAD"}}"#);
     }
     var path = Json.AsString(Json.Get(req, "path"));
     if (path == "/") { path = "/index.html"; }
     if (!policy.SafePath(path) || root == "") { return Missing(); }
-    let mime = policy.Mime(path);
+    const mime = policy.Mime(path);
     if (mime == "") { return Missing(); }
-    let rootInfo = Sys.ServiceStat(Json.FromString(root));
+    const rootInfo = Sys.ServiceStat(Json.FromString(root));
     if (Json.AsString(Json.Get(rootInfo, "kind")) != "dir") { return Missing(); }
-    let base = Json.AsString(Sys.ServiceCanonical(Json.FromString(root)));
+    const base = Json.AsString(Sys.ServiceCanonical(Json.FromString(root)));
     if (base == "" || base.EndsWith("/")) { return Missing(); }
-    let full = base + path;
-    let info = Sys.ServiceStat(Json.FromString(full));
+    const full = base + path;
+    const info = Sys.ServiceStat(Json.FromString(full));
     if (Json.AsString(Json.Get(info, "kind")) != "file") { return Missing(); }
     if (Json.AsString(Sys.ServiceCanonical(Json.FromString(full))) != full) { return Missing(); }
-    let size = Json.AsI64(Json.Get(info, "size"));
-    let stamp = Json.AsString(Json.Get(info, "mtime"));
-    let etag = "W/\"" + Crypto.Sha256(full + "|" + ToString(size) + "|" + stamp) + "\"";
-    let response = Json.Parse(r#"{"status":200,"headers":{"Cache-Control":"public, no-cache","X-Content-Type-Options":"nosniff"}}"#);
-    let compressible = mime.StartsWith("text/") || mime.StartsWith("application/json") || mime == "image/svg+xml";
+    const size = Json.AsI64(Json.Get(info, "size"));
+    const stamp = Json.AsString(Json.Get(info, "mtime"));
+    const etag = "W/\"" + Crypto.Sha256(full + "|" + ToString(size) + "|" + stamp) + "\"";
+    const response = Json.Parse(r#"{"status":200,"headers":{"Cache-Control":"public, no-cache","X-Content-Type-Options":"nosniff"}}"#);
+    const compressible = mime.StartsWith("text/") || mime.StartsWith("application/json") || mime == "image/svg+xml";
     Json.Set(response, "file", Json.FromString(full));
     Json.Set(response, "headers.Content-Type", Json.FromString(mime));
     Json.Set(response, "etag", Json.FromString(etag));

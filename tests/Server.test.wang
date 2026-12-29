@@ -3,7 +3,7 @@ import "../src/Negotiation.wang" as policy;
 
 @Test
 fn server_headers_and_routes() {
-    let req = Json.Parse(r#"{"path":"/assets/foo","method":"GET","headers":{"content-type":"text/plain","range":"bytes=2-6"}}"#);
+    const req = Json.Parse(r#"{"path":"/assets/foo","method":"GET","headers":{"content-type":"text/plain","range":"bytes=2-6"}}"#);
     AssertEq(http.Header(req, "Content-Type"), "text/plain");
     AssertEq(http.Header(req, "MISSING"), "");
     AssertEq(Json.AsString(Json.Get(http.MatchRoute(req, "/assets/:id"), "id")), "foo");
@@ -13,9 +13,9 @@ fn server_headers_and_routes() {
 
 @Test
 fn server_response_keeps_payload_inert() {
-    let req = Json.Parse(r#"{"rid":9,"method":"GET","headers":{"accept-encoding":"br, gzip"}}"#);
-    let res = Json.Parse(r#"{"status":200,"data":{"status":418,"file":"secret","headers":{"location":"unsafe"}},"gzip":true}"#);
-    let body = http.PrepareReply(req, res);
+    const req = Json.Parse(r#"{"rid":9,"method":"GET","headers":{"accept-encoding":"br, gzip"}}"#);
+    const res = Json.Parse(r#"{"status":200,"data":{"status":418,"file":"secret","headers":{"location":"unsafe"}},"gzip":true}"#);
+    const body = http.PrepareReply(req, res);
     AssertEq(Json.AsI64(Json.Get(body, "rid")), 9);
     AssertEq(Json.AsI64(Json.Get(body, "status")), 200);
     AssertEq(Json.Type(Json.Get(body, "file")), "null");
@@ -26,15 +26,15 @@ fn server_response_keeps_payload_inert() {
 
 @Test
 fn server_range_etag_and_compression() {
-    let req = Json.Parse(r#"{"rid":1,"method":"GET","headers":{"accept-encoding":"gzip","range":"bytes=-3"}}"#);
-    let res = Json.Parse(r#"{"status":200,"file":"clip.wav","etag":"\"fixed\"","gzip":true}"#);
-    let part = http.PrepareReply(req, res);
+    const req = Json.Parse(r#"{"rid":1,"method":"GET","headers":{"accept-encoding":"gzip","range":"bytes=-3"}}"#);
+    const res = Json.Parse(r#"{"status":200,"file":"clip.wav","etag":"\"fixed\"","gzip":true}"#);
+    const part = http.PrepareReply(req, res);
     AssertEq(Json.AsString(Json.Get(part,"range")), "bytes=-3");
     Assert(!Json.AsBool(Json.Get(part, "gzip")));
     Json.Set(req, "headers.if-range", Json.FromString("\"other\""));
     AssertEq(Json.AsString(Json.Get(http.PrepareReply(req,res), "range")), "");
     Json.Set(req, "headers.if-none-match", Json.FromString("\"abc\", W/\"fixed\""));
-    let cached = http.PrepareReply(req, res);
+    const cached = http.PrepareReply(req, res);
     AssertEq(Json.AsI64(Json.Get(cached,"status")), 304);
     Assert(!Json.Has(cached,"file"));
     Json.Set(req,"method",Json.FromString("POST"));
@@ -43,8 +43,8 @@ fn server_range_etag_and_compression() {
 
 @Test
 fn server_gzip_quality_and_range_boundaries() {
-    let req = Json.Parse(r#"{"rid":3,"method":"GET","headers":{"accept-encoding":"gzip;q=0, *;q=1"}}"#);
-    let res = Json.Parse(r#"{"status":200,"text":"data","gzip":true}"#);
+    const req = Json.Parse(r#"{"rid":3,"method":"GET","headers":{"accept-encoding":"gzip;q=0, *;q=1"}}"#);
+    const res = Json.Parse(r#"{"status":200,"text":"data","gzip":true}"#);
     Assert(!Json.AsBool(Json.Get(http.PrepareReply(req, res), "gzip")));
     Json.Set(req,"headers.accept-encoding",Json.FromString("GZip; q=0.4"));
     Assert(Json.AsBool(Json.Get(http.PrepareReply(req, res), "gzip")));
@@ -54,8 +54,8 @@ fn server_gzip_quality_and_range_boundaries() {
 
 @Test
 fn server_rejects_unsafe_control_metadata() {
-    let req = Json.Parse(r#"{"rid":3,"method":"GET"}"#);
-    let res = Json.Parse(r#"{"status":200,"headers":{"X-Test":"one\r\nTwo: hidden"}}"#);
+    const req = Json.Parse(r#"{"rid":3,"method":"GET"}"#);
+    const res = Json.Parse(r#"{"status":200,"headers":{"X-Test":"one\r\nTwo: hidden"}}"#);
     AssertEq(Json.AsI64(Json.Get(http.PrepareReply(req,res), "status")), 500);
     AssertEq(Json.AsI64(Json.Get(http.PrepareReply(req,Json.Parse(r#"{"status":"bad"}"#)), "status")), 500);
     Assert(!policy.SafePath("/../index.html"));
@@ -76,12 +76,12 @@ fn static_only_accepts_clean_public_asset_names() {
 
 @Test
 fn request_and_response_setters_update_and_return_headers() {
-    let req = http.NewRequest("GET", "/");
-    let changed = http.SetHeader(req,"Accept","application/json");
+    const req = http.NewRequest("GET", "/");
+    const changed = http.SetHeader(req,"Accept","application/json");
     AssertEq(req.Headers.Get("Accept"),"application/json");
     AssertEq(changed.Headers.Get("Accept"),"application/json");
-    let res = http.NewResponse(200,"OK");
-    let changedRes = http.SetResponseHeader(res,"Vary","Accept-Encoding");
+    const res = http.NewResponse(200,"OK");
+    const changedRes = http.SetResponseHeader(res,"Vary","Accept-Encoding");
     AssertEq(res.Headers.Get("Vary"),"Accept-Encoding");
     AssertEq(changedRes.Headers.Get("Vary"),"Accept-Encoding");
 }

@@ -4,19 +4,19 @@ import fs;
 
 fn server(root: string) {
     for i in 0..9 {
-        let req = http.Accept(5000);
+        const req = http.Accept(5000);
         AssertEq(Json.Type(req), "object");
-        let path = Json.AsString(Json.Get(req, "path"));
+        const path = Json.AsString(Json.Get(req, "path"));
         var res = Json.Parse(r#"{"status":200}"#);
         if (path == "/json") {
-            let data = http.ReadJson(req, 64);
+            const data = http.ReadJson(req, 64);
             if (Json.Type(data) == "object") {
                 Json.Set(res, "data", data);
             } else {
                 Json.Set(res, "status", Json.FromI64(400));
             }
         } else if (path == "/upload") {
-            let form = http.Multipart(req, root + "/parts", 2, 32);
+            const form = http.Multipart(req, root + "/parts", 2, 32);
             if (Json.Type(form) == "object") {
                 AssertEq(Json.AsString(Json.Get(form, "fields.title")), "example");
                 AssertEq(Json.AsI64(Json.Get(form, "files[0].bytes")), 7);
@@ -33,33 +33,33 @@ fn server(root: string) {
         } else {
             res = http.Static(req, root + "/public");
         }
-        let sent = http.Reply(req, res);
+        const sent = http.Reply(req, res);
         AssertEq(Json.Stringify(sent), "true");
         AssertEq(Json.Type(http.Reply(req, res)), "null");
     }
 }
 
 fn main() {
-    let root = "build/loopback-" + Uuid.New();
+    const root = "build/loopback-" + Uuid.New();
     fs.mkdir_all(root + "/public");
     fs.mkdir_all(root + "/parts");
     fs.write_text(root + "/public/index.html", "0123456789");
-    let port = http.Listen("127.0.0.1:0");
+    const port = http.Listen("127.0.0.1:0");
     AssertEq(Json.Type(port), "int");
     AssertEq(Json.Type(http.Accept(1)), "null");
-    let base = "http://127.0.0.1:" + Json.AsString(port);
-    let task = Task.Launch(server, root);
-    let full = http.Get(base + "/");
+    const base = "http://127.0.0.1:" + Json.AsString(port);
+    const task = Task.Launch(server, root);
+    const full = http.Get(base + "/");
     AssertEq(full.Status, 200);
     AssertEq(full.Body, "0123456789");
 
-    let cached: Map<string, string> = Map.New();
+    const cached: Map<string, string> = Map.New();
     cached.Set("If-None-Match", full.Headers.Get("etag"));
     AssertEq(http.Fetch("GET", base + "/", cached, "").Status, 304);
 
-    let range: Map<string, string> = Map.New();
+    const range: Map<string, string> = Map.New();
     range.Set("Range", "bytes=2-5");
-    let part = http.Fetch("GET", base + "/index.html", range, "");
+    const part = http.Fetch("GET", base + "/index.html", range, "");
     AssertEq(part.Status, 206);
     AssertEq(part.Body, "2345");
     AssertEq(part.Headers.Get("content-range"), "bytes 2-5/10");
@@ -67,16 +67,16 @@ fn main() {
     AssertEq(http.Fetch("GET", base + "/", range, "").Status, 416);
     AssertEq(http.Get(base + "/../index.html").Status, 404);
 
-    let supported: Map<string, string> = Map.New();
+    const supported: Map<string, string> = Map.New();
     supported.Set("Accept-Encoding", "gzip");
-    let compressed = http.Fetch("GET", base + "/gzip", supported, "");
+    const compressed = http.Fetch("GET", base + "/gzip", supported, "");
     AssertEq(compressed.Headers.Get("content-encoding"), "gzip");
     AssertEq(http.PostJson(base + "/json", r#"{"value":"ok"}"#).Body, r#"{"value":"ok"}"#);
     AssertEq(http.PostJson(base + "/json", "bad").Status, 400);
 
-    let fields: Map<string, string> = Map.New();
+    const fields: Map<string, string> = Map.New();
     fields.Set("title", "example");
-    let files: List<http.FormFile> = List.New();
+    const files: List<http.FormFile> = List.New();
     files.Push(new http.FormFile { field: "files", filename: "example.txt", content_type: "text/plain", content: "payload" });
     AssertEq(http.PostMultipart(base + "/upload", fields, files).Body, "saved");
     Assert(task.Join());
