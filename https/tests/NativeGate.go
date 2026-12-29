@@ -141,6 +141,9 @@ func run(bin, mode string, config *tls.Config) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, mode, listener.Addr().String(), ca)
+	if os.Getenv("CWANG") == "0" {
+		cmd.Env = []string{"CWANG=0", "PATH="}
+	}
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		listener.Close()

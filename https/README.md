@@ -17,13 +17,13 @@ const result = https.FetchBytesBounded("POST", "https://api.example.test:443/v1"
 
 ## Target and source lock
 
-Only the explicit native `x86_64-unknown-linux-musl` opt-in lane is supported. Build the trusted exact Wang TLS archive and musl libunwind from the same compiler source revision, then pass their paths as `WANG_TLS_STATIC_ARCHIVE` and `WANG_TLS_UNWIND_ARCHIVE`; see [Wang native TLS documentation](https://github.com/neko233-com/wang-mig/blob/main/docs/native-tls.md). VM/WBC calls and other native targets are unsupported. Do not change compiler target, disable verification, use unsafe plaintext fallback, or download untrusted archives to make a build pass.
+Historical external archive compatibility was verified only for native `x86_64-unknown-linux-musl`. Explicit transitional `CWANG=1` may use a reviewed exact TLS archive and musl libunwind from the same compiler revision via `WANG_TLS_STATIC_ARCHIVE` and `WANG_TLS_UNWIND_ARCHIVE`; see [Wang native TLS documentation](https://github.com/neko233-com/wang-mig/blob/main/docs/native-tls.md). VM/WBC calls and other native targets are unsupported. Do not change compiler target, disable verification, use unsafe plaintext fallback, or download untrusted archives to make a build pass.
 
 Use a `git_package` dependency with `subdir = "https"` to select the package, and retain its resolved exact lock, binding both root and child to the same exact repository commit. A tracked child lock cannot contain its own future commit ID; the consumer owns a v3 lock with separate `http` and `https` rows at the same immutable snapshot. The child deliberately declares the same origin/branch without a conflicting earlier lock. This is not a floating dependency at runtime. For a consumer, declare `https = { git_package = { origin = "https://github.com/neko233-com/wang-http", branch = "main", subdir = "https" } }` and install with `wang get . --install https --commit <reviewed full public commit> --reachable`. From the installed consumer root, use `wang check --ownership`; do not refresh the application lock implicitly when repository main advances. The child folder ignores local generated `wang.lock`; do not commit a self-referential previous snapshot.
 
 ## Verification
 
-`./scripts/RunNativeGate.sh <reviewed exact public commit>` installs the child and parent at that exact same snapshot (one named-ref acquisition if missing), verifies the application v3 lock and builds the trusted TLS archive offline into owned scratch, cross-compiles a Wang native static client plus independent Go TLS1.3 peer, generates ephemeral CA/leaf keys, runs the small loopback fixture in Kiri cached Linux x64 with no network and a 256 MiB/one CPU cap, and deletes only its own scratch. This is not an external deployment, certificate rotation, TLS interoperability beyond the verified cipher/protocol lane, public trust-store support, HTTP/2/3, mTLS, Windows/macOS or production proof.
+`./scripts/RunNativeGate.sh <reviewed exact public commit>` installs the child and parent at that exact same snapshot (one named-ref acquisition if missing), verifies the application v3 lock and uses a reviewed compiler-owned stock provider (or explicitly selected transitional archive, never builds it), cross-compiles a Wang native static client plus independent Go TLS1.3 peer, generates ephemeral CA/leaf keys, runs the small loopback fixture in Kiri cached Linux x64 with no network and a 256 MiB/one CPU cap, and deletes only its own scratch. This is not an external deployment, certificate rotation, TLS interoperability beyond the verified cipher/protocol lane, public trust-store support, HTTP/2/3, mTLS, Windows/macOS or production proof.
 
 Actual Kiri Linux x64 static gate passed 12 modes (fixed and split chunked binary before EOF, authenticated close-delimited, wrong CA/name, handshake stall, bare TCP truncation, authenticated incomplete Content-Length, declared oversize, request stall, returned redirect without replay, 20 repeated successful sessions in one Wang process). Strict package/consumer ownership. Independent Go TLS1.3 peer confirmed exact raw request bytes and synthetic headers, no second connection after each group.
 
@@ -79,3 +79,22 @@ deterministic EN/ZH Check; provenance inventory SHA256
 - 固定长度 TLS PUT 显式允许一次无正文100；原有接口仍严格拒绝；单期限及窗口、无重放，实际 Linux x64 19/19（含1MiB+1合成数据）。
 
 Fresh exact v3 four-row consumer HDFS82f2e513d2583a97b26a1ff5c895c853a550765b and HTTP9697fb051a748dc016437ac3d7295254a0d5a1cb root/HTTPS rows, strict12/441/66; VM no-network oversized declared length refusal. Lock unchanged SHA256 3e34d032a9c003b7c32ac91ff99725d0af77ff58d13563b7d7ed6d555e49d86c. Installed child API HDFS13/6 and HTTP22/12 exactly direct entries, deterministic EN/ZH Check; inventories 05b96fc9b543aa23f205a854c42a16be3995a0a0c9286bd4e725539c37997058 and ebbb992ea3626718249a6ad87da0d9e3e3f5eb2d87e6c8514f7f5c94de120842. Cold cache1.5MiB cleaned; actual native15/19 separate exact source proofs, no live service.
+
+### Stock official provider acceptance driver
+
+The fixture defaults to explicit `CWANG=0`, rejects even empty external TLS
+archive variables, acquires the reviewed source lock separately, and builds
+with empty PATH, clean HOME and only the isolated package cache. The actual
+Wang child receives only CWANG=0 and empty PATH. No fallback, retry or
+archive build is performed; a missing stock provider is a failed/unavailable
+acceptance gate, not a reason to switch mode. `CWANG=1` plus explicitly
+reviewed archive paths selects historical transitional compatibility only.
+Default independent acceptance uses an explicitly reviewed prebuilt Linux
+amd64 peer (`WANG_GATE_PEER` absolute path and `WANG_GATE_PEER_SHA256`); if
+missing, the optional fixture reports unavailable, never silently compiles.
+A maintainer may explicitly select `WANG_GATE_PREPARE_PEER=1` for a separate
+synthetic peer preparation run (no Go dependency downloads). Go/openssl/Docker
+are independent test-driver tools, not Wang application build/runtime
+dependencies; no live cluster.
+Stock provider actual receipt remains separate until verified; all existing
+native TLS results here are historical external-provider results.
