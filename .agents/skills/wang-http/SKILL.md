@@ -3,13 +3,12 @@ name: wang-http
 description: "Use bounded HTTP/1.1 request/response helpers, router and local streaming server APIs."
 ---
 
-<!-- wang-library-agent-skill:v1 -->
 # wang-http
 
 Use the exact package API, not a guessed standard-library equivalent.
 
 - Package: `wang-http`, manifest version `0.2.0`, entry `src/lib.wang`.
-- Source revision: `8256131006482d9e435421b91d5cdafe757853ac` (reviewed source, not a release tag).
+- Source revision: `94b242b6d8e571b53cdffc1791e47a37dfd76d4a` (reviewed source, not a release tag).
 - Catalog source evidence: `9697fb051a748dc016437ac3d7295254a0d5a1cb` (historical proof may differ from the source revision).
 - Declared dependency aliases: none. Preserve a checked lock and the configured shared cache.
 - Read `wang.toml`, `src/lib.wang`, and `README.md` before implementing a consumer; exact signatures and limitations live there. Relative imports are case-sensitive.
@@ -33,7 +32,7 @@ Use the exact package API, not a guessed standard-library equivalent.
 
 - No TLS in bounded client, no full production server. Legacy Fetch/FetchFollow have different redirect contracts; never automatically replay writes.
 - Existing bounded binary call remains 4 MiB total wire/1 MiB request, separate opt-in fixed-length PUT window writer only verified native Linux x64, no generic streaming or connection reuse; text FetchBounded retains EOF/UTF-8 semantics.
-- Root remains TLS-free. Child HTTPS only verified Linux x64 native musl with explicitly linked trusted archive and DER CA; no DNS, VM/WBC, system CA bundle, other platforms or insecure fallback.
+- Root remains TLS-free. Child HTTPS verified official stock0 Linux amd64 target guest on physical AArch64 Kiri, compiler-owned provider and explicit DER CA; no DNS, VM/WBC, system CA bundle, other platforms or insecure fallback.
 - Service I/O verified only explicit local service-enabled VM; pure response policy native tested, no native server transport, general request body streaming, concurrent production or external service claim.
 
 ## Local validation
@@ -49,3 +48,5 @@ Use the exact package API, not a guessed standard-library equivalent.
 - Never silently set `CWANG=1` or retry using a hosted toolchain after a stock failure. Unset transitional behavior or a link-only artifact is not proof of stock native execution. Report unsupported targets and actual gaps honestly.
 - `CWANG=1` is restricted to an explicitly selected user-supplied foreign C ABI, dynamic library or external provider. Current official adapters that still need a separately supplied archive may have explicitly selected `CWANG=1` transitional compatibility receipts only; this is not final/default acceptance. Keep exact pins and do not broaden runtime/platform claims.
 <!-- /wang-cwang-policy:v2 -->
+
+- Shared bounded binary parser rejects duplicate case-insensitive Content-Type/Content-Encoding even identical, and both in chunk trailers; ordinary single headers and unrelated trailers remain supported. Strict affected VM/native new1/1 + adjacent4/4, earlier compiler f7ccb924 WBC E_VIRTUAL_SIGNATURE also reproduced on exact prior418e0f6 unchanged source, no WBC claim. Native stock0 installed TLS historical exact child gate12/12 remains separate.
