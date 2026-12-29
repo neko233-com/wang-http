@@ -1,0 +1,16 @@
+import https;
+import fs;
+fn open(mode:string,url:string,headers:Map<string,string>,length:int64,endpoint:string,trusted:string,ca:bytes,timeout:int32)->https.FixedLengthPut{if(mode=="default_refusal"){return https.OpenFixedLengthPut(url,headers,length,endpoint,trusted,ca,timeout,1024);}return https.OpenFixedLengthPutWithContinue(url,headers,length,endpoint,trusted,ca,timeout,1024);}
+fn main(){const args=Os.Args();AssertEq(args.Len(),3);const mode=args[0];const endpoint=args[1];const ca=Crypto.HexDecodeBytes(fs.read_bytes(args[2]));const port=endpoint.Split(":")[1];var name="localhost";if(mode=="wrong_name"){name="wrong.example";}var trusted=name;if(mode=="scope"){trusted="other.example";}
+ var length:int64=4;if(mode=="large"){length=1048577;}var timeout:int32=1500;if(mode=="deadline"){timeout=250;}
+ const headers:Map<string,string> = Map.New();headers.Set("Authorization","Bearer synthetic-fixture");headers.Set("content-length",ToString(length));if(mode=="bad_length"){headers.Set("content-length","04");}
+ const stream=open(mode,"https://"+name+":"+port+"/fixed",headers,length,endpoint,trusted,ca,timeout);
+ if(mode=="wrong_ca"||mode=="wrong_name"||mode=="scope"||mode=="bad_length"){Assert(!stream.Ready()&&!stream.UnknownOutcome());return;}
+ Assert(stream.Ready());AssertEq(stream.Remaining(),length);
+ if(mode=="abort"){Assert(stream.Abort());Assert(!stream.Ready()&&stream.UnknownOutcome());Assert(!stream.Abort());return;}
+ if(mode=="oversize_window"){Assert(!stream.WriteWindow(Bytes.New(65665)));Assert(stream.UnknownOutcome());return;}
+ if(mode=="deadline"){const start=Time.NowUs();while(Time.NowUs()-start<350000){}Assert(!stream.WriteWindow(Bytes.New(4)));Assert(stream.UnknownOutcome());return;}
+ if(mode=="large"){const chunk=Bytes.New(65536);for i in 0..chunk.Len(){chunk[i]=173;}for i in 0..16{Assert(stream.WriteWindow(chunk));}Assert(stream.WriteWindow(Crypto.HexDecodeBytes("ff")));}
+ else{Assert(stream.WriteWindow(Crypto.HexDecodeBytes("00ff")));if(mode=="short"){const short=stream.Finish();Assert(!short.TransportOk&&short.UnknownOutcome);Assert(!stream.Ready());return;}if(mode=="excess"){Assert(!stream.WriteWindow(Bytes.New(3)));Assert(stream.UnknownOutcome());return;}Assert(stream.WriteWindow(Crypto.HexDecodeBytes("807f")));}
+ AssertEq(stream.Remaining(),0);const result=stream.Finish();Assert(!stream.Ready());Assert(!stream.WriteWindow(Bytes.New(1)));Assert(!stream.Abort());
+ if(mode=="truncate"||mode=="response_limit"||mode=="double"||mode=="framing"||mode=="switching"||mode=="interim_only"||mode=="default_refusal"){Assert(!result.TransportOk&&result.UnknownOutcome);AssertEq(result.Response.Body.Len(),0);}else if(mode=="redirect"){Assert(result.TransportOk&&!result.UnknownOutcome&&result.Response.Status==302);}else{Assert(result.TransportOk&&!result.UnknownOutcome&&result.Response.Ok);AssertEq(result.Response.Headers.Get("etag"),"\"fixture\"");AssertEq(Crypto.HexEncode(result.Response.Body),"00ff");}}

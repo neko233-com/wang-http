@@ -167,7 +167,7 @@ fn fetchBytes(method:string,url:string,headers:Map<string,string>,body:bytes,all
 // Explicit single-owner fixed-length PUT session. Do not copy or leave open.
 // Each operation observes the deadline from opening; no reconnect/replay.
 pub class FixedLengthPut {
-    private readonly pipe:Pipe; private remaining:int64; private readonly limit:int32;
+    private readonly pipe:Pipe; private remaining:int64; private readonly limit:int32; private readonly allowContinue:bool;
     private phase:string; private error:string; private uncertain:bool;
     pub fn Ready()->bool{return self.phase=="Open";}
     pub fn Remaining()->int64{return self.remaining;}
@@ -186,7 +186,7 @@ pub class FixedLengthPut {
     pub fn Finish()->http.BoundedBinaryFetchResult{
         if(!self.Ready()){return Failure("stream not open",self.uncertain);}
         if(self.remaining!=0){self.fail("short request body");return Failure(self.error,true);}
-        const data=Bytes.New(self.limit+1);var used:int32=0;var complete=false;var eof=false;const scan=http.NewBinaryFrameScan();
+        const data=Bytes.New(self.limit+1);var used:int32=0;var complete=false;var eof=false;var scan=http.NewBinaryFrameScan();if(self.allowContinue){scan=http.NewPutContinueFrameScan();}
         while(used<data.Len()&&self.pipe.Within()){
             const count=self.pipe.Read(data.Len()-used);if(count==0){eof=true;break;}if(count<0){break;}
             if(!binary.copy(data,used,self.pipe.Plain,0,count)){self.fail("invalid response window");return Failure(self.error,true);}
@@ -194,6 +194,7 @@ pub class FixedLengthPut {
             complete=http.AdvanceBinaryFrame(scan,data,used,self.limit,false);if(scan.Error!=""){self.fail(scan.Error);return Failure(self.error,true);}if(complete){break;}
         }
         if(!complete&&!eof){var code=self.pipe.Error;if(code==""){code="incomplete response";}self.fail(code);return Failure(self.error,true);}
+        if(self.allowContinue){const result=http.FinishPutContinueFrame(data.Slice(0,used));self.pipe.Drop(result.TransportOk);self.phase="Finished";self.uncertain=result.UnknownOutcome;if(!result.TransportOk){self.error=result.Response.Error;}return result;}
         const result=http.FinishBinaryFrame(data.Slice(0,used),false);self.pipe.Drop(result.TransportOk);
         self.phase="Finished";self.uncertain=result.UnknownOutcome;if(!result.TransportOk){self.error=result.Response.Error;}return result;
     }
@@ -202,11 +203,18 @@ pub class FixedLengthPut {
 }
 fn closedFixedPut(code:string,unknown:bool)->FixedLengthPut{
     const pipe=new Pipe{Socket:-1,Session:-1,Config:-1,Input:Bytes.New(0),Output:Bytes.New(0),Plain:Bytes.New(0),Poll:Bytes.New(0),Start:0,End:0,Deadline:0,Error:code};
-    return new FixedLengthPut{pipe:pipe,remaining:0,limit:0,phase:"Failed",error:code,uncertain:unknown};
+    return new FixedLengthPut{pipe:pipe,remaining:0,limit:0,allowContinue:false,phase:"Failed",error:code,uncertain:unknown};
 }
 // Explicit trusted native TLS PUT, one head dispatch, no body allocation. Caller
 // must consume with Finish or Abort on every path. No asynchronous/background I/O.
 pub fn OpenFixedLengthPut(url:string,headers:Map<string,string>,length:int64,allowedEndpoint:string,trustedName:string,caDer:bytes,timeoutMs:int32,maxResponseBytes:int32)->FixedLengthPut{
+    return openFixedPut(url,headers,length,allowedEndpoint,trustedName,caDer,timeoutMs,maxResponseBytes,false);
+}
+// Opt in to the single strict bodyless 100 before the final response.
+pub fn OpenFixedLengthPutWithContinue(url:string,headers:Map<string,string>,length:int64,allowedEndpoint:string,trustedName:string,caDer:bytes,timeoutMs:int32,maxResponseBytes:int32)->FixedLengthPut{
+    return openFixedPut(url,headers,length,allowedEndpoint,trustedName,caDer,timeoutMs,maxResponseBytes,true);
+}
+fn openFixedPut(url:string,headers:Map<string,string>,length:int64,allowedEndpoint:string,trustedName:string,caDer:bytes,timeoutMs:int32,maxResponseBytes:int32,allowContinue:bool)->FixedLengthPut{
     if(timeoutMs<1||timeoutMs>60000||maxResponseBytes<1||maxResponseBytes>4194304||caDer.Len()<1||caDer.Len()>16384){return closedFixedPut("invalid limits",false);}
     const prepared=http.PrepareHttpsFixedLengthPut(url,headers,length,allowedEndpoint,trustedName);if(!prepared.Ok){return closedFixedPut(prepared.Error,false);}
     const deadline=Time.NowUs()+(timeoutMs as int64)*1000;const config=Net.TlsClientConfig(caDer);if(config<=0){return closedFixedPut("invalid tls trust",false);}
@@ -217,5 +225,5 @@ pub fn OpenFixedLengthPut(url:string,headers:Map<string,string>,length:int64,all
     const pipe=new Pipe{Socket:socket,Session:session,Config:config,Input:Bytes.New(Window),Output:Bytes.New(Window),Plain:Bytes.New(Window),Poll:poll,Start:0,End:0,Deadline:deadline,Error:""};
     if(!pipe.Handshake()){const error=pipe.Error;pipe.Drop(false);return closedFixedPut(error,false);}if(!pipe.Within()){pipe.Drop(false);return closedFixedPut("timeout",false);}
     if(!pipe.WriteAll(prepared.Head)){var error=pipe.Error;if(error==""){error="head dispatch failed";}pipe.Drop(false);return closedFixedPut(error,true);}
-    return new FixedLengthPut{pipe:pipe,remaining:length,limit:maxResponseBytes,phase:"Open",error:"",uncertain:false};
+    return new FixedLengthPut{pipe:pipe,remaining:length,limit:maxResponseBytes,allowContinue:allowContinue,phase:"Open",error:"",uncertain:false};
 }

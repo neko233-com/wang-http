@@ -121,6 +121,17 @@
         "summary": "显式验证 TLS1.3 PUT，可选一次无正文 100 Continue。",
         "details": "请求/响应限额、CA/名称、数字端点及单期限与普通 FetchBytesBounded 一致。拒绝其他 1xx、重复或非法临时响应及重复最终 Location；无跳转或重放。Linux x64 原生合成 12 模式。"
       }
+    },
+    {
+      "id": "wang-http-https::function:OpenFixedLengthPutWithContinue",
+      "en": {
+        "summary": "Open explicit bounded verified TLS PUT with one optional bodyless 100 interim.",
+        "details": "Same private fixed-length single owner, 1 byte–6GiB, <=65664-byte windows, one deadline, Finish/Abort, no replay. Interim may arrive before body; ordinary OpenFixedLengthPut remains strict. Synthetic Linux x64 actual19 modes including 1MiB+1."
+      },
+      "zh-CN": {
+        "summary": "显式验证 TLS 有界 PUT，允许一次无正文100临时响应。",
+        "details": "同一私有单所有者固定长度会话，1字节–6GiB、窗口<=65664字节、单期限、Finish/Abort、不重放。临时响应可先于正文；普通接口仍严格拒绝。Linux x64 实际合成19模式，含1MiB+1。"
+      }
     }
   ]
 }
