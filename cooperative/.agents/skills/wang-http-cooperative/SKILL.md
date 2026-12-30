@@ -13,4 +13,4 @@ Use `FetchManyLocalCooperative` for 0–64 explicitly credential-free loopback H
 - `CWANG=1` is restricted to an explicitly selected user-supplied foreign C ABI, dynamic library or external provider. Current official adapters that still need a separately supplied archive may have explicitly selected `CWANG=1` transitional compatibility receipts only; this is not final/default acceptance. Keep exact pins and do not broaden runtime/platform claims.
 <!-- /wang-cwang-policy:v2 -->
 
-- Canonical source `d8d5ea11b9d05808d15b4fbea8bc38506232f809`: use `HttpCooperative` and `WangHttp` same-source dependency, strict primary retirement compiler19f2689 ownership clean. Actual historical peer receipts stay exact; no new peer/native run claimed.
+- Canonical source `efa2511f6d8a63b89f3a1be14b043e4e487c2206`: use `HttpCooperative` and `WangHttp` same-source dependency, strict primary retirement compiler19f2689 ownership clean. Actual historical peer receipts stay exact; no new peer/native run claimed.

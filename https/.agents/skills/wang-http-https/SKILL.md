@@ -46,4 +46,4 @@ Fresh exact v3 four-row consumer HDFS82f2e513d2583a97b26a1ff5c895c853a550765b an
 - Owner permits external Git solely for package source acquisition/custody. Typed stock0 gate PATH contains only approved Git, clean HOME/isolated exact source cache; no C/compiler/provider/downloader tool, actual child PATH empty. No fallback or custody weakening.
 - Exact typed root+HTTPS stock0 build after owner Git allowance: unchanged lock fc927f2c..., strict10/385/54, byte-identical native ELF3424d09d to actual12/12 TLS peer; no repeat. Empty PATH historical failure was Git custody, not provider.
 
-- Canonical source `d8d5ea11b9d05808d15b4fbea8bc38506232f809`: use `WangHttps` and `WangHttp` same-source dependency, strict primary retirement compiler19f2689 ownership clean. Actual historical peer receipts stay exact; no new peer/native run claimed.
+- Canonical source `efa2511f6d8a63b89f3a1be14b043e4e487c2206`: use `WangHttps` and `WangHttp` same-source dependency, strict primary retirement compiler19f2689 ownership clean. Actual historical peer receipts stay exact; no new peer/native run claimed.

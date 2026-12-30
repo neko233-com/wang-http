@@ -8,7 +8,7 @@ description: "Use bounded HTTP/1.1 request/response helpers, router and local st
 Use the exact package API, not a guessed standard-library equivalent.
 
 - Package: `wang-http`, manifest version `0.2.0`, entry `src/Lib.wang`.
-- Source revision: `d8d5ea11b9d05808d15b4fbea8bc38506232f809` (reviewed source, not a release tag).
+- Source revision: `efa2511f6d8a63b89f3a1be14b043e4e487c2206` (reviewed source, not a release tag).
 - Catalog source evidence: `9697fb051a748dc016437ac3d7295254a0d5a1cb` (historical proof may differ from the source revision).
 - Declared dependency aliases: none. Preserve a checked lock and the configured shared cache.
 - Read `wang.toml`, `src/Lib.wang`, and `README.md` before implementing a consumer; exact signatures and limitations live there. Relative imports are case-sensitive.
