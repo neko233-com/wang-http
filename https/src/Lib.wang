@@ -1,6 +1,6 @@
 // Explicit opt-in native TLS transport. The root HTTP package has no TLS imports.
-import http;
-import binary;
+import WangHttp;
+import Binary;
 
 const Window:int32=16384;
 class Pipe {
@@ -101,22 +101,22 @@ class Pipe {
         if (self.Config>0) { Net.TlsCloseConfig(self.Config); self.Config=-1; }
     }
 }
-fn Failure(error:string,unknown:bool) -> http.BoundedBinaryFetchResult {
-    return new http.BoundedBinaryFetchResult { TransportOk:false, UnknownOutcome:unknown, Response:new http.BinaryFetchResponse { Ok:false, Status:0, Headers:Map.New(), Body:Bytes.New(0), Error:error } };
+fn Failure(error:string,unknown:bool) -> WangHttp.BoundedBinaryFetchResult {
+    return new WangHttp.BoundedBinaryFetchResult { TransportOk:false, UnknownOutcome:unknown, Response:new WangHttp.BinaryFetchResponse { Ok:false, Status:0, Headers:Map.New(), Body:Bytes.New(0), Error:error } };
 }
 // Explicit TLS1.3 only; independent trusted hostname, numeric dial target, one DER CA.
 // No DNS lookup, redirects, automatic replay, insecure trust, or plaintext fallback.
-pub fn FetchBytesBounded(method:string,url:string,headers:Map<string,string>,body:bytes,allowedEndpoint:string,trustedName:string,caDer:bytes,timeoutMs:int32,maxResponseBytes:int32) -> http.BoundedBinaryFetchResult {
+pub fn FetchBytesBounded(method:string,url:string,headers:Map<string,string>,body:bytes,allowedEndpoint:string,trustedName:string,caDer:bytes,timeoutMs:int32,maxResponseBytes:int32) -> WangHttp.BoundedBinaryFetchResult {
     return fetchBytes(method,url,headers,body,allowedEndpoint,trustedName,caDer,timeoutMs,maxResponseBytes,false);
 }
 
 // PUT-only opt-in for exactly one strict bodyless HTTP/1.1 100 response.
-pub fn FetchPutBytesWithContinue(url:string,headers:Map<string,string>,body:bytes,allowedEndpoint:string,trustedName:string,caDer:bytes,timeoutMs:int32,maxResponseBytes:int32) -> http.BoundedBinaryFetchResult {
+pub fn FetchPutBytesWithContinue(url:string,headers:Map<string,string>,body:bytes,allowedEndpoint:string,trustedName:string,caDer:bytes,timeoutMs:int32,maxResponseBytes:int32) -> WangHttp.BoundedBinaryFetchResult {
     return fetchBytes("PUT",url,headers,body,allowedEndpoint,trustedName,caDer,timeoutMs,maxResponseBytes,true);
 }
-fn fetchBytes(method:string,url:string,headers:Map<string,string>,body:bytes,allowedEndpoint:string,trustedName:string,caDer:bytes,timeoutMs:int32,maxResponseBytes:int32,allowContinue:bool) -> http.BoundedBinaryFetchResult {
+fn fetchBytes(method:string,url:string,headers:Map<string,string>,body:bytes,allowedEndpoint:string,trustedName:string,caDer:bytes,timeoutMs:int32,maxResponseBytes:int32,allowContinue:bool) -> WangHttp.BoundedBinaryFetchResult {
     if (timeoutMs<1 || timeoutMs>60000 || maxResponseBytes<1 || maxResponseBytes>4194304 || caDer.Len()<1 || caDer.Len()>16384) { return Failure("invalid limits",false); }
-    const prepared=http.PrepareHttpsBytesRequest(method,url,headers,body,allowedEndpoint,trustedName);
+    const prepared=WangHttp.PrepareHttpsBytesRequest(method,url,headers,body,allowedEndpoint,trustedName);
     if (!prepared.Ok) { return Failure(prepared.Error,false); }
     const deadline=Time.NowUs()+(timeoutMs as int64)*1000;
     const config=Net.TlsClientConfig(caDer);
@@ -141,25 +141,25 @@ fn fetchBytes(method:string,url:string,headers:Map<string,string>,body:bytes,all
     var complete=false;
     var eof=false;
     const headOnly=method.ToUpper()=="HEAD";
-    var scan=http.NewBinaryFrameScan();
-    if (allowContinue) { scan=http.NewPutContinueFrameScan(); }
+    var scan=WangHttp.NewBinaryFrameScan();
+    if (allowContinue) { scan=WangHttp.NewPutContinueFrameScan(); }
     while (used<data.Len() && pipe.Within()) {
         const n=pipe.Read(data.Len()-used);
         if (n==0) { eof=true; break; }
         if (n<0) { break; }
-        if (!binary.copy(data,used,pipe.Plain,0,n)) { pipe.Drop(false); return Failure("invalid response window",true); }
+        if (!Binary.copy(data,used,pipe.Plain,0,n)) { pipe.Drop(false); return Failure("invalid response window",true); }
         used+=n;
         if (used>maxResponseBytes) { pipe.Drop(false); return Failure("response limit",true); }
-        complete=http.AdvanceBinaryFrame(scan,data,used,maxResponseBytes,headOnly);
+        complete=WangHttp.AdvanceBinaryFrame(scan,data,used,maxResponseBytes,headOnly);
         if (scan.Error!="") { const error=scan.Error; pipe.Drop(false); return Failure(error,true); }
         if (complete) { break; }
     }
     if (!complete && !eof) { const error=pipe.Error; pipe.Drop(false); return Failure(error,true); }
     if (allowContinue) {
-        const result=http.FinishPutContinueFrame(data.Slice(0,used));
+        const result=WangHttp.FinishPutContinueFrame(data.Slice(0,used));
         pipe.Drop(result.TransportOk); return result;
     }
-    const result=http.FinishBinaryFrame(data.Slice(0,used),headOnly);
+    const result=WangHttp.FinishBinaryFrame(data.Slice(0,used),headOnly);
     pipe.Drop(result.TransportOk);
     return result;
 }
@@ -183,19 +183,19 @@ pub class FixedLengthPut {
         self.remaining-=data.Len() as int64;return true;
     }
     // Finish is consumptive. Short or incomplete bodies are uncertain and closed.
-    pub fn Finish()->http.BoundedBinaryFetchResult{
+    pub fn Finish()->WangHttp.BoundedBinaryFetchResult{
         if(!self.Ready()){return Failure("stream not open",self.uncertain);}
         if(self.remaining!=0){self.fail("short request body");return Failure(self.error,true);}
-        const data=Bytes.New(self.limit+1);var used:int32=0;var complete=false;var eof=false;var scan=http.NewBinaryFrameScan();if(self.allowContinue){scan=http.NewPutContinueFrameScan();}
+        const data=Bytes.New(self.limit+1);var used:int32=0;var complete=false;var eof=false;var scan=WangHttp.NewBinaryFrameScan();if(self.allowContinue){scan=WangHttp.NewPutContinueFrameScan();}
         while(used<data.Len()&&self.pipe.Within()){
             const count=self.pipe.Read(data.Len()-used);if(count==0){eof=true;break;}if(count<0){break;}
-            if(!binary.copy(data,used,self.pipe.Plain,0,count)){self.fail("invalid response window");return Failure(self.error,true);}
+            if(!Binary.copy(data,used,self.pipe.Plain,0,count)){self.fail("invalid response window");return Failure(self.error,true);}
             used+=count;if(used>self.limit){self.fail("response limit");return Failure(self.error,true);}
-            complete=http.AdvanceBinaryFrame(scan,data,used,self.limit,false);if(scan.Error!=""){self.fail(scan.Error);return Failure(self.error,true);}if(complete){break;}
+            complete=WangHttp.AdvanceBinaryFrame(scan,data,used,self.limit,false);if(scan.Error!=""){self.fail(scan.Error);return Failure(self.error,true);}if(complete){break;}
         }
         if(!complete&&!eof){var code=self.pipe.Error;if(code==""){code="incomplete response";}self.fail(code);return Failure(self.error,true);}
-        if(self.allowContinue){const result=http.FinishPutContinueFrame(data.Slice(0,used));self.pipe.Drop(result.TransportOk);self.phase="Finished";self.uncertain=result.UnknownOutcome;if(!result.TransportOk){self.error=result.Response.Error;}return result;}
-        const result=http.FinishBinaryFrame(data.Slice(0,used),false);self.pipe.Drop(result.TransportOk);
+        if(self.allowContinue){const result=WangHttp.FinishPutContinueFrame(data.Slice(0,used));self.pipe.Drop(result.TransportOk);self.phase="Finished";self.uncertain=result.UnknownOutcome;if(!result.TransportOk){self.error=result.Response.Error;}return result;}
+        const result=WangHttp.FinishBinaryFrame(data.Slice(0,used),false);self.pipe.Drop(result.TransportOk);
         self.phase="Finished";self.uncertain=result.UnknownOutcome;if(!result.TransportOk){self.error=result.Response.Error;}return result;
     }
     // Explicit cancellation after a head dispatch cannot promise no remote effect.
@@ -216,7 +216,7 @@ pub fn OpenFixedLengthPutWithContinue(url:string,headers:Map<string,string>,leng
 }
 fn openFixedPut(url:string,headers:Map<string,string>,length:int64,allowedEndpoint:string,trustedName:string,caDer:bytes,timeoutMs:int32,maxResponseBytes:int32,allowContinue:bool)->FixedLengthPut{
     if(timeoutMs<1||timeoutMs>60000||maxResponseBytes<1||maxResponseBytes>4194304||caDer.Len()<1||caDer.Len()>16384){return closedFixedPut("invalid limits",false);}
-    const prepared=http.PrepareHttpsFixedLengthPut(url,headers,length,allowedEndpoint,trustedName);if(!prepared.Ok){return closedFixedPut(prepared.Error,false);}
+    const prepared=WangHttp.PrepareHttpsFixedLengthPut(url,headers,length,allowedEndpoint,trustedName);if(!prepared.Ok){return closedFixedPut(prepared.Error,false);}
     const deadline=Time.NowUs()+(timeoutMs as int64)*1000;const config=Net.TlsClientConfig(caDer);if(config<=0){return closedFixedPut("invalid tls trust",false);}
     const remaining=deadline-Time.NowUs();if(remaining<=0){Net.TlsCloseConfig(config);return closedFixedPut("timeout",false);}
     const socket=Net.TryTcpOpen(prepared.Endpoint,((remaining+999)/1000) as int32);if(socket<=0){Net.TlsCloseConfig(config);return closedFixedPut("connect failed",false);}

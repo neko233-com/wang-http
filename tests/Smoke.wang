@@ -1,0 +1,11 @@
+import "../src/Lib.wang" as WangHttp;
+
+fn main() {
+    const req = WangHttp.NewRequest("GET", "/health");
+    Io.Println(WangHttp.RenderRequest(req));
+    const r = new WangHttp.Router { Routes: List.New() };
+    r.Add("GET", "/users/:id", 7);
+    const m = r.Match("GET", "/users/9");
+    Io.Println(m.Handler);
+    Io.Println(m.Params.Get("id"));
+}

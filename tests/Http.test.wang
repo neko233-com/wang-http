@@ -1,12 +1,12 @@
-import "../src/lib.wang" as http;
+import "../src/Lib.wang" as WangHttp;
 
 @Test
 fn renders_request_with_sorted_headers_and_length() {
-    var r = http.NewRequest("POST", "/api/login?x=1");
-    r = http.SetHeader(r, "X-Trace", "abc");
-    r = http.SetHeader(r, "Accept", "application/json");
+    var r = WangHttp.NewRequest("POST", "/api/login?x=1");
+    r = WangHttp.SetHeader(r, "X-Trace", "abc");
+    r = WangHttp.SetHeader(r, "Accept", "application/json");
     r.Body = "hello";
-    const wire: string = http.RenderRequest(r);
+    const wire: string = WangHttp.RenderRequest(r);
     Assert(wire.StartsWith("POST /api/login?x=1 HTTP/1.1\r\n"));
     Assert(wire.Contains("Accept: application/json\r\nX-Trace: abc\r\n"));
     Assert(wire.Contains("Content-Length: 5\r\n\r\nhello"));
@@ -14,34 +14,34 @@ fn renders_request_with_sorted_headers_and_length() {
 
 @Test
 fn content_length_counts_utf8_bytes() {
-    const r = http.NewRequest("POST", "/x");
+    const r = WangHttp.NewRequest("POST", "/x");
     r.Body = "中文";
-    Assert(http.RenderRequest(r).Contains("Content-Length: 6\r\n"));
-    const res = http.NewResponse(200, "OK");
+    Assert(WangHttp.RenderRequest(r).Contains("Content-Length: 6\r\n"));
+    const res = WangHttp.NewResponse(200, "OK");
     res.Body = "é";
-    Assert(http.RenderResponse(res).Contains("Content-Length: 2\r\n"));
+    Assert(WangHttp.RenderResponse(res).Contains("Content-Length: 2\r\n"));
 }
 
 @Test
 fn renders_response() {
-    var r = http.NewResponse(201, "Created");
-    r = http.SetResponseHeader(r, "Content-Type", "text/plain");
+    var r = WangHttp.NewResponse(201, "Created");
+    r = WangHttp.SetResponseHeader(r, "Content-Type", "text/plain");
     r.Body = "ok";
-    AssertEq(http.RenderResponse(r), "HTTP/1.1 201 Created\r\nContent-Type: text/plain\r\nContent-Length: 2\r\n\r\nok");
+    AssertEq(WangHttp.RenderResponse(r), "HTTP/1.1 201 Created\r\nContent-Type: text/plain\r\nContent-Length: 2\r\n\r\nok");
 }
 
 @Test
 fn parses_query_target() {
-    const q = http.ParseTarget("/p?a=1&b=two&flag");
+    const q = WangHttp.ParseTarget("/p?a=1&b=two&flag");
     AssertEq(q.Get("a"), "1");
     AssertEq(q.Get("b"), "two");
     AssertEq(q.Get("flag"), "");
-    AssertEq(http.ParseTarget("/plain").Len(), 0);
+    AssertEq(WangHttp.ParseTarget("/plain").Len(), 0);
 }
 
 @Test
 fn routes_static_and_params() {
-    const r = new http.Router { Routes: List.New() };
+    const r = new WangHttp.Router { Routes: List.New() };
     r.Add("GET", "/users/:id/posts/:post", 11);
     r.Add("POST", "/users", 12);
     const m = r.Match("get", "/users/42/posts/7");
@@ -56,7 +56,7 @@ fn routes_static_and_params() {
 
 @Test
 fn distinguishes_404_and_405() {
-    const r = new http.Router { Routes: List.New() };
+    const r = new WangHttp.Router { Routes: List.New() };
     r.Add("GET", "/items/:id", 1);
     const wrong_method = r.Match("DELETE", "/items/3");
     Assert(!wrong_method.Ok);
@@ -88,25 +88,25 @@ fn http_test_server(addr: Channel<string>, response: Channel<string>, done: Chan
 
 @Test
 fn parses_chunked_and_bad_responses() {
-    const ok = http.ParseResponse("HTTP/1.1 200 OK\r\nX-A: 1\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n");
+    const ok = WangHttp.ParseResponse("HTTP/1.1 200 OK\r\nX-A: 1\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n");
     Assert(ok.Ok && ok.Status == 200 && ok.Body == "hello world");
     AssertEq(ok.Headers.Get("x-a"), "1");
-    const bad_chunk = http.ParseResponse("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\nx\r\n");
+    const bad_chunk = WangHttp.ParseResponse("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\nx\r\n");
     Assert(!bad_chunk.Ok && bad_chunk.Error == "bad chunked body");
-    const bad = http.ParseResponse("garbage");
+    const bad = WangHttp.ParseResponse("garbage");
     Assert(!bad.Ok && bad.Status == 0);
 }
 
 @Test
 fn fetch_uses_real_socket_and_sends_headers() {
-    const rejected = http.Fetch("GET", "https://example.com/", Map.New(), "");
+    const rejected = WangHttp.Fetch("GET", "https://example.com/", Map.New(), "");
     Assert(!rejected.Ok && rejected.Error.Contains("https rejected"));
     const addr: Channel<string> = Channel.Create(1);
     const response: Channel<string> = Channel.Create(1);
     const done: Channel<int> = Channel.Create(1);
     wang func http_test_server(addr, response, done);
     const url: string = "http://" + addr.Receive() + "/hello?x=1";
-    const res = http.PostJson(url, r#"{"a":1}"#);
+    const res = WangHttp.PostJson(url, r#"{"a":1}"#);
     Assert(res.Ok && res.Status == 200 && res.Body == "hello world");
     AssertEq(res.Headers.Get("x-test"), "yes");
     const request: string = response.Receive();
@@ -151,14 +151,14 @@ fn follows_relative_redirect_over_real_socket() {
     const done: Channel<int> = Channel.Create(1);
     wang func redirect_server(addr, paths, done);
     const url: string = "http://" + addr.Receive() + "/start?x=1";
-    const res = http.FetchFollow("POST", url, Map.New(), "payload", 3);
+    const res = WangHttp.FetchFollow("POST", url, Map.New(), "payload", 3);
     Assert(res.Ok && res.Status == 200 && res.Body == "done");
     const first: string = paths.Receive();
     const second: string = paths.Receive();
     Assert(first.StartsWith("POST /start?x=1 HTTP/1.1"));
     Assert(second.StartsWith("GET /final HTTP/1.1"));
     AssertEq(done.Receive(), 1);
-    const nofollow = http.FetchFollow("GET", "https://example.com/", Map.New(), "", 3);
+    const nofollow = WangHttp.FetchFollow("GET", "https://example.com/", Map.New(), "", 3);
     Assert(!nofollow.Ok && nofollow.Error.Contains("https rejected"));
 }
 
@@ -203,14 +203,14 @@ fn post_form_encodes_and_sends_urlencoded_body() {
     const params: Map<string, string> = Map.New();
     params.Set("name", "王 小明");
     params.Set("q", "a&b=c");
-    const encoded = http.EncodeForm(params);
+    const encoded = WangHttp.EncodeForm(params);
     AssertEq(encoded, "name=%E7%8E%8B+%E5%B0%8F%E6%98%8E&q=a%26b%3Dc");
     const addr: Channel<string> = Channel.Create(1);
     const body: Channel<string> = Channel.Create(1);
     const done: Channel<int> = Channel.Create(1);
     wang func form_echo_server(addr, body, done);
     const url: string = "http://" + addr.Receive() + "/submit";
-    const res = http.PostForm(url, params);
+    const res = WangHttp.PostForm(url, params);
     Assert(res.Ok && res.Status == 200 && res.Body == "ok");
     const wire: string = body.Receive();
     Assert(wire.StartsWith("POST /submit HTTP/1.1"));
@@ -224,9 +224,9 @@ fn multipart_encoding_is_deterministic_and_sanitizes_header_tokens() {
     const fields: Map<string, string> = Map.New();
     fields.Set("title", "王 测试");
     fields.Set("note", "line1\r\nline2");
-    const files: List<http.FormFile> = List.New();
-    files.Push(new http.FormFile { field: "avatar", filename: "a\"b.png", content_type: "image/png", content: "PNGDATA" });
-    const mp = http.EncodeMultipart("BOUND", fields, files);
+    const files: List<WangHttp.FormFile> = List.New();
+    files.Push(new WangHttp.FormFile { field: "avatar", filename: "a\"b.png", content_type: "image/png", content: "PNGDATA" });
+    const mp = WangHttp.EncodeMultipart("BOUND", fields, files);
     AssertEq(mp.Boundary, "BOUND");
     AssertEq(mp.ContentType, "multipart/form-data; boundary=BOUND");
     const expected = "--BOUND\r\nContent-Disposition: form-data; name=\"note\"\r\n\r\nline1\r\nline2\r\n" +
@@ -234,8 +234,8 @@ fn multipart_encoding_is_deterministic_and_sanitizes_header_tokens() {
         "--BOUND\r\nContent-Disposition: form-data; name=\"avatar\"; filename=\"a_b.png\"\r\nContent-Type: image/png\r\n\r\nPNGDATA\r\n" +
         "--BOUND--\r\n";
     AssertEq(mp.Body, expected);
-    const emptyFiles: List<http.FormFile> = List.New();
-    const def = http.EncodeMultipart("", fields, emptyFiles);
+    const emptyFiles: List<WangHttp.FormFile> = List.New();
+    const def = WangHttp.EncodeMultipart("", fields, emptyFiles);
     AssertEq(def.Boundary, "----WangFormBoundary7MA4YWxkTrZu0gW");
 }
 
@@ -243,15 +243,15 @@ fn multipart_encoding_is_deterministic_and_sanitizes_header_tokens() {
 fn post_multipart_sends_real_loopback_request() {
     const fields: Map<string, string> = Map.New();
     fields.Set("name", "wang");
-    const files: List<http.FormFile> = List.New();
-    files.Push(new http.FormFile { field: "file", filename: "x.txt", content_type: "text/plain", content: "hello" });
-    const mp = http.EncodeMultipart("BOUND2", fields, files);
+    const files: List<WangHttp.FormFile> = List.New();
+    files.Push(new WangHttp.FormFile { field: "file", filename: "x.txt", content_type: "text/plain", content: "hello" });
+    const mp = WangHttp.EncodeMultipart("BOUND2", fields, files);
     const addr: Channel<string> = Channel.Create(1);
     const body: Channel<string> = Channel.Create(1);
     const done: Channel<int> = Channel.Create(1);
     wang func form_echo_server(addr, body, done);
     const url: string = "http://" + addr.Receive() + "/upload";
-    const res = http.PostMultipartWithBoundary(url, fields, files, "BOUND2");
+    const res = WangHttp.PostMultipartWithBoundary(url, fields, files, "BOUND2");
     Assert(res.Ok && res.Status == 200);
     const wire: string = body.Receive();
     Assert(wire.StartsWith("POST /upload HTTP/1.1"));
@@ -265,27 +265,27 @@ fn RejectsMalformedResponseFraming() {
     var prefix = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n";
     var malformed = ["1\r\na\r\n", "1\r\naXX0\r\n\r\n", "0\r\n", "0\r\n\r\nextra", "\r\n\r\n", "FFFFFFFFFFFFFFFFF\r\n", "0\r\nContent-Length: 1\r\n\r\n"];
     for i in 0..malformed.Len() {
-        var parsed = http.ParseResponse(prefix + malformed.Get(i));
+        var parsed = WangHttp.ParseResponse(prefix + malformed.Get(i));
         Assert(!parsed.Ok && parsed.Error == "bad chunked body");
     }
-    Assert(!http.ParseResponse("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nabc").Ok);
-    Assert(!http.ParseResponse("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nabc").Ok);
-    Assert(!http.ParseResponse("HTTP/1.1 200 OK\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\nab").Ok);
-    Assert(!http.ParseResponse("HTTP/1.1 200 OK\r\nContent-Length: 3\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n").Ok);
-    Assert(!http.ParseResponse("HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\n\r\n0\r\n\r\n").Ok);
-    Assert(!http.ParseResponse("HTTP/1.1 abc OK\r\n\r\n").Ok);
-    Assert(!http.ParseResponse("NOTHTTP 200 OK\r\n\r\n").Ok);
-    Assert(!http.ParseResponse("HTTP/1.1 200 OK\r\nMalformed\r\n\r\n").Ok);
+    Assert(!WangHttp.ParseResponse("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nabc").Ok);
+    Assert(!WangHttp.ParseResponse("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nabc").Ok);
+    Assert(!WangHttp.ParseResponse("HTTP/1.1 200 OK\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\nab").Ok);
+    Assert(!WangHttp.ParseResponse("HTTP/1.1 200 OK\r\nContent-Length: 3\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n").Ok);
+    Assert(!WangHttp.ParseResponse("HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\n\r\n0\r\n\r\n").Ok);
+    Assert(!WangHttp.ParseResponse("HTTP/1.1 abc OK\r\n\r\n").Ok);
+    Assert(!WangHttp.ParseResponse("NOTHTTP 200 OK\r\n\r\n").Ok);
+    Assert(!WangHttp.ParseResponse("HTTP/1.1 200 OK\r\nMalformed\r\n\r\n").Ok);
 }
 
 @Test
 fn SupportsUtf8ByteFramingAndTrailers() {
     var prefix = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n";
-    var parsed = http.ParseResponse(prefix + "6\r\n中文\r\n0\r\nX-Trailer: yes\r\n\r\n");
+    var parsed = WangHttp.ParseResponse(prefix + "6\r\n中文\r\n0\r\nX-Trailer: yes\r\n\r\n");
     Assert(parsed.Ok && parsed.Body == "中文");
-    var content = http.ParseResponse("HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\n中文");
+    var content = WangHttp.ParseResponse("HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\n中文");
     Assert(content.Ok && content.Body == "中文");
-    var repeated = http.ParseResponse("HTTP/1.1 200 OK\r\nContent-Length: 3\r\nContent-Length: 3\r\n\r\nabc");
+    var repeated = WangHttp.ParseResponse("HTTP/1.1 200 OK\r\nContent-Length: 3\r\nContent-Length: 3\r\n\r\nabc");
     Assert(repeated.Ok && repeated.Body == "abc");
 }
 
@@ -306,44 +306,44 @@ fn RefusesTruncatedLoopbackResponse() {
     var address: Channel<string> = Channel.Create(1);
     var complete: Channel<int> = Channel.Create(1);
     wang func TruncatedServer(address, complete);
-    var result = http.Get("http://" + address.Receive() + "/");
+    var result = WangHttp.Get("http://" + address.Receive() + "/");
     AssertEq(complete.Receive(), 1);
     Assert(!result.Ok && result.Status == 200 && result.Error == "content-length mismatch" && result.Body == "");
-    Assert(!http.ParseResponse("HTTP/1.1 200 OK\r\nK: a\r\n\r\n").Ok);
+    Assert(!WangHttp.ParseResponse("HTTP/1.1 200 OK\r\nK: a\r\n\r\n").Ok);
 }
 
 @Test
 fn RejectsOutboundHeaderAndTargetInjection() {
-    var request = http.NewRequest("GET", "/good");
+    var request = WangHttp.NewRequest("GET", "/good");
     request.Headers.Set("X-Test", "ok\r\nX-Injected: yes");
-    AssertEq(http.RenderRequest(request), "");
-    request = http.NewRequest("GET\r\nX: y", "/good");
-    AssertEq(http.RenderRequest(request), "");
-    request = http.NewRequest("GET", "/good\r\nX: y");
-    AssertEq(http.RenderRequest(request), "");
-    request = http.NewRequest("POST", "/good");
+    AssertEq(WangHttp.RenderRequest(request), "");
+    request = WangHttp.NewRequest("GET\r\nX: y", "/good");
+    AssertEq(WangHttp.RenderRequest(request), "");
+    request = WangHttp.NewRequest("GET", "/good\r\nX: y");
+    AssertEq(WangHttp.RenderRequest(request), "");
+    request = WangHttp.NewRequest("POST", "/good");
     request.Headers.Set("Transfer-Encoding", "chunked");
-    AssertEq(http.RenderRequest(request), "");
-    var response = http.NewResponse(200, "OK\r\nX-Injected: yes");
-    AssertEq(http.RenderResponse(response), "");
-    response = http.NewResponse(200, "OK");
+    AssertEq(WangHttp.RenderRequest(request), "");
+    var response = WangHttp.NewResponse(200, "OK\r\nX-Injected: yes");
+    AssertEq(WangHttp.RenderResponse(response), "");
+    response = WangHttp.NewResponse(200, "OK");
     response.Headers.Set("Bad name", "x");
-    AssertEq(http.RenderResponse(response), "");
+    AssertEq(WangHttp.RenderResponse(response), "");
     var headers: Map<string, string> = Map.New();
     headers.Set("Connection", "upgrade");
-    AssertEq(http.Fetch("GET", "http://127.0.0.1:1/", headers, "").Error, "invalid request headers");
+    AssertEq(WangHttp.Fetch("GET", "http://127.0.0.1:1/", headers, "").Error, "invalid request headers");
 }
 
 @Test
 fn CaseInsensitiveHeaderSetter() {
-    var request = http.NewRequest("POST", "/good");
-    request = http.SetHeader(request, "X-Trace", "one");
-    request = http.SetHeader(request, "x-trace", "two");
+    var request = WangHttp.NewRequest("POST", "/good");
+    request = WangHttp.SetHeader(request, "X-Trace", "one");
+    request = WangHttp.SetHeader(request, "x-trace", "two");
     AssertEq(request.Headers.Len(), 1);
-    Assert(http.RenderRequest(request).Contains("x-trace: two\r\n"));
-    var response = http.NewResponse(200, "OK");
-    response = http.SetResponseHeader(response, "X-Trace", "one");
-    response = http.SetResponseHeader(response, "x-trace", "two");
+    Assert(WangHttp.RenderRequest(request).Contains("x-trace: two\r\n"));
+    var response = WangHttp.NewResponse(200, "OK");
+    response = WangHttp.SetResponseHeader(response, "X-Trace", "one");
+    response = WangHttp.SetResponseHeader(response, "x-trace", "two");
     AssertEq(response.Headers.Len(), 1);
 }
 
@@ -366,7 +366,7 @@ fn RefusesCrossOriginRedirectWithoutSecondConnection() {
     var headers: Map<string, string> = Map.New();
     headers.Set("Authorization", "Bearer synthetic-test");
     wang func CrossOriginServer(address, complete);
-    var result = http.FetchFollow("POST", "http://" + address.Receive() + "/", headers, "fixture", 2);
+    var result = WangHttp.FetchFollow("POST", "http://" + address.Receive() + "/", headers, "fixture", 2);
     AssertEq(complete.Receive(), 1);
     Assert(!result.Ok && result.Status == 307 && result.Error == "invalid or cross-origin redirect");
     AssertEq(headers.Get("Authorization"), "Bearer synthetic-test");
@@ -374,10 +374,10 @@ fn RefusesCrossOriginRedirectWithoutSecondConnection() {
 
 @Test
 fn BodylessResponsesRefusePayload() {
-    var response = http.NewResponse(204, "No Content");
-    AssertEq(http.RenderResponse(response), "HTTP/1.1 204 No Content\r\n\r\n");
+    var response = WangHttp.NewResponse(204, "No Content");
+    AssertEq(WangHttp.RenderResponse(response), "HTTP/1.1 204 No Content\r\n\r\n");
     response.Body = "bad";
-    AssertEq(http.RenderResponse(response), "");
+    AssertEq(WangHttp.RenderResponse(response), "");
 }
 
 fn BoundedFixture(address: Channel<string>, captured: Channel<string>, done: Channel<int>, mode: int32) {
@@ -421,16 +421,16 @@ fn BoundedFixture(address: Channel<string>, captured: Channel<string>, done: Cha
 
 @Test
 fn BoundedFetchValidatesTrustedEndpointBeforeDispatch() {
-    var denied=http.FetchBounded("GET","http://127.0.0.1:1/path",Map.New(),"","127.0.0.1:2",100,1024);
+    var denied=WangHttp.FetchBounded("GET","http://127.0.0.1:1/path",Map.New(),"","127.0.0.1:2",100,1024);
     Assert(!denied.TransportOk); Assert(!denied.UnknownOutcome);
     AssertEq(denied.Response.Error,"endpoint not allowed");
-    var dns=http.FetchBounded("GET","http://localhost:1/",Map.New(),"","localhost:1",100,1024);
+    var dns=WangHttp.FetchBounded("GET","http://localhost:1/",Map.New(),"","localhost:1",100,1024);
     Assert(!dns.TransportOk); Assert(!dns.UnknownOutcome);
-    var tls=http.FetchBounded("GET","https://127.0.0.1:1/",Map.New(),"","127.0.0.1:1",100,1024);
+    var tls=WangHttp.FetchBounded("GET","https://127.0.0.1:1/",Map.New(),"","127.0.0.1:1",100,1024);
     Assert(!tls.TransportOk); Assert(!tls.UnknownOutcome);
     var listener=Net.TcpListen("127.0.0.1:0");
     var endpoint=Net.LocalAddr(listener); Net.Close(listener);
-    var refused=http.FetchBounded("GET","http://"+endpoint+"/",Map.New(),"",endpoint,100,1024);
+    var refused=WangHttp.FetchBounded("GET","http://"+endpoint+"/",Map.New(),"",endpoint,100,1024);
     Assert(!refused.TransportOk); Assert(!refused.UnknownOutcome);
     AssertEq(refused.Response.Error,"connect failed");
 }
@@ -443,7 +443,7 @@ fn BoundedFetchPreservesUtf8AndFinalResponseStatus() {
         var done: Channel<int> = Channel.Create(1);
         wang func BoundedFixture(address,captured,done,mode);
         var endpoint=address.Receive();
-        var result=http.FetchBounded("GET","http://"+endpoint+"/game",Map.New(),"",endpoint,1000,1024);
+        var result=WangHttp.FetchBounded("GET","http://"+endpoint+"/game",Map.New(),"",endpoint,1000,1024);
         Assert(result.TransportOk); Assert(!result.UnknownOutcome);
         if (mode==0) { Assert(result.Response.Ok); AssertEq(result.Response.Body,"中"); }
         else if (mode==4) { Assert(!result.Response.Ok); AssertEq(result.Response.Status,404); }
@@ -464,7 +464,7 @@ fn BoundedFetchRejectsBinaryTruncationAndExcess() {
         wang func BoundedFixture(address,captured,done,mode);
         var endpoint=address.Receive();
         var limit:int32=1024; if (mode==6) { limit=16; }
-        var result=http.FetchBounded("GET","http://"+endpoint+"/game",Map.New(),"",endpoint,1000,limit);
+        var result=WangHttp.FetchBounded("GET","http://"+endpoint+"/game",Map.New(),"",endpoint,1000,limit);
         Assert(!result.TransportOk); Assert(result.UnknownOutcome);
         AssertEq(result.Response.Body,"");
         if (mode==1) { AssertEq(result.Response.Error,"invalid utf8 response"); }
@@ -483,7 +483,7 @@ fn BoundedFetchDeadlineReportsUncertainWriteWithoutRetry() {
     wang func BoundedFixture(address,captured,done,3);
     var endpoint=address.Receive();
     var started=Time.NowUs();
-    var result=http.FetchBounded("POST","http://"+endpoint+"/game",Map.New(),"x",endpoint,100,1024);
+    var result=WangHttp.FetchBounded("POST","http://"+endpoint+"/game",Map.New(),"x",endpoint,100,1024);
     var elapsed=Time.NowUs()-started;
     Assert(!result.TransportOk); Assert(result.UnknownOutcome);
     AssertEq(result.Response.Error,"timeout");

@@ -10,22 +10,22 @@
 
 ```toml
 [dependencies]
-httpx = { git = "https://github.com/neko233-com/wang-http", tag = "v0.2.0" }
+WangHttp = { git = "https://github.com/neko233-com/wang-http", branch = "main" }
 ```
 
-在包根目录运行 `wang get --update`。把以下源码保存为 `Main.wang`，执行 `wang run --service Main.wang`。
+在包根目录运行 `wang get . --install WangHttp --commit <reviewed-full-commit> --reachable`。把以下源码保存为 `Main.wang`，执行 `wang run --service .`。
 
 ```wang
-import httpx;
+import WangHttp;
 
 fn main() {
-    const port = httpx.Listen("127.0.0.1:6882");
+    const port = WangHttp.Listen("127.0.0.1:6882");
     AssertEq(Json.Type(port), "int");
     while (true) {
-        const req = httpx.Accept(500);
+        const req = WangHttp.Accept(500);
         if (Json.Type(req) == "object") {
             const reply = Json.Parse(r#"{"status":200,"data":{"ok":true},"gzip":true}"#);
-            httpx.Reply(req, reply);
+            WangHttp.Reply(req, reply);
         }
     }
 }
@@ -110,3 +110,7 @@ Host/Content-Length、独立可信名称/数字端点，拒绝TE/Trailer/Expect/
 ### 本地协作式就绪（明确的中间阶段）
 
 可选 `cooperative/` 包（`wang-http-cooperative`）提供从根包迁移的 `FetchManyLocalCooperative`，避免普通 HTTP 消费者依赖原生就绪 API。它在一个原生就绪所有者上处理最多64个显式回环 HTTP 请求，无 Task.Launch、无隐藏回退。Mac arm64 实测8个请求同时在途，客户端采样为1个 OS 线程；超时/取消/非法报文以及延迟读取二进制压力通过。[精确范围与复现](docs/CooperativeLocal.md)。不是 Wang async/await、TLS、Windows 或真实供应商验证。
+
+## Canonical source migration / 规范源码
+
+Use `WangHttp`, distinct from native `Http`, and exact `src/Lib.wang` entry. Optional same-source child keys are `WangHttps` (subdir https) and `HttpCooperative` (subdir cooperative). Git origins/subdirs remain unchanged; historical tags are unchanged and not current canonical proof. CWANG=0 Mac primary development b7c9c8a64b3e strict ownership and local VM45/45; strict retirement compiler 19f2689062bb checked root 7/274/43, optional HTTPS8/298/45, cooperative8/282/46 with ownership clean; targeted Retry-After singular parser 1/1 and external fixed PUT private-owner direct/reflect/construct refusal PASS, 41 API articles generated. No new live service/native or full platform claim.

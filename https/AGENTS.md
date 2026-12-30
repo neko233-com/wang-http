@@ -10,3 +10,5 @@ Read `.agents/skills/wang-http-https/SKILL.md` before changing the HTTPS client.
 - `CWANG=1` is restricted to an explicitly selected user-supplied foreign C ABI, dynamic library or external provider. Current official adapters that still need a separately supplied archive may have explicitly selected `CWANG=1` transitional compatibility receipts only; this is not final/default acceptance. Keep exact pins and do not broaden runtime/platform claims.
 - This official optional native adapter must ultimately work in stock `CWANG=0` with compiler-owned target providers. Its current external-archive `CWANG=1` gate, if any, is transitional only; do not claim stock native, VM/WBC TLS or unstaged platforms until actually verified.
 <!-- /wang-cwang-policy:v2 -->
+
+- Use PascalCase code-visible dependency keys and import aliases: `WangHttp` (not native `Http`), `WangHttps`, `HttpCooperative`; preserve exact Git distributions/subdirs and locked commits. No retired aliases.

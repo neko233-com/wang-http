@@ -5,9 +5,9 @@ A separate Wang package in `wang-http/https`. Root `wang-http` remains a plainte
 ## Contract
 
 ```wang
-import https;
+import WangHttps;
 // trustedName, endpoint and CA come independently from trusted deployment config.
-const result = https.FetchBytesBounded("POST", "https://api.example.test:443/v1", Map.New(), Bytes.New(0), "192.0.2.1:443", "api.example.test", caDer, 1500, 65536);
+const result = WangHttps.FetchBytesBounded("POST", "https://api.example.test:443/v1", Map.New(), Bytes.New(0), "192.0.2.1:443", "api.example.test", caDer, 1500, 65536);
 ```
 
 - Explicit DNS/IP SAN identity must match URL; dial endpoint is a separately allowed canonical numeric IPv4:port, with the same port. No DNS lookups. Caller supplies one trusted DER root (not PEM or a system CA bundle). No credentials should be disclosed before authentication; request dispatch begins after verified TLS handshake. HTTPS/ALPN HTTP/1.1 only, no insecure fallback or trust skip. No redirects or automatic replay, even on failures.
@@ -19,7 +19,7 @@ const result = https.FetchBytesBounded("POST", "https://api.example.test:443/v1"
 
 Historical external archive compatibility was verified only for native `x86_64-unknown-linux-musl`. Explicit transitional `CWANG=1` may use a reviewed exact TLS archive and musl libunwind from the same compiler revision via `WANG_TLS_STATIC_ARCHIVE` and `WANG_TLS_UNWIND_ARCHIVE`; see [Wang native TLS documentation](https://github.com/neko233-com/wang-mig/blob/main/docs/native-tls.md). VM/WBC calls and other native targets are unsupported. Do not change compiler target, disable verification, use unsafe plaintext fallback, or download untrusted archives to make a build pass.
 
-Use a `git_package` dependency with `subdir = "https"` to select the package, and retain its resolved exact lock, binding both root and child to the same exact repository commit. A tracked child lock cannot contain its own future commit ID; the consumer owns a v3 lock with separate `http` and `https` rows at the same immutable snapshot. The child deliberately declares the same origin/branch without a conflicting earlier lock. This is not a floating dependency at runtime. For a consumer, declare `https = { git_package = { origin = "https://github.com/neko233-com/wang-http", branch = "main", subdir = "https" } }` and install with `wang get . --install https --commit <reviewed full public commit> --reachable`. From the installed consumer root, use `wang check --ownership`; do not refresh the application lock implicitly when repository main advances. The child folder ignores local generated `wang.lock`; do not commit a self-referential previous snapshot.
+Use a `git_package` dependency with `subdir = "https"` to select the package, and retain its resolved exact lock, binding both root and child to the same exact repository commit. A tracked child lock cannot contain its own future commit ID; the consumer owns a v3 lock with separate `WangHttp` and `WangHttps` rows at the same immutable snapshot. The child deliberately declares the same origin/branch without a conflicting earlier lock. This is not a floating dependency at runtime. For a consumer, declare `WangHttps = { git_package = { origin = "https://github.com/neko233-com/wang-http", branch = "main", subdir = "https" } }` and install with `wang get . --install WangHttps --commit <reviewed full public commit> --reachable`. From the installed consumer root, use `wang check --ownership`; do not refresh the application lock implicitly when repository main advances. The child folder ignores local generated `wang.lock`; do not commit a self-referential previous snapshot.
 
 ## Verification
 
@@ -140,3 +140,5 @@ or external archive. `cmp` byte-identical ELF
 executed 12/12 peer artifact. No duplicate native run required; actual child
 still empty PATH and no Git process. This closes this exact HTTP typed stock
 build with owner-permitted Git, not other TLS profiles or platforms.
+
+Canonical source migration: strict primary retirement compiler 19f2689062bb ownership clean on exact local same-candidate root/child; independent private-owner refusal actual. Historical native/peer receipts retain their exact versions.

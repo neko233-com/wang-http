@@ -1,7 +1,7 @@
 [package]
 name = "wang-http"
 version = "0.2.0"
-entry = "src/lib.wang"
+entry = "src/Lib.wang"
 description = "HTTP client, server streaming, content negotiation and segment routing"
 authors = ["Neko"]
 

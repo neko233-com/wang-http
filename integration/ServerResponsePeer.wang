@@ -1,12 +1,12 @@
 // Standalone loopback service. Never start with untrusted source or public bind.
-import "../src/lib.wang" as http;
+import "../src/Lib.wang" as WangHttp;
 
 fn main() {
-    const port = http.Listen("127.0.0.1:0");
+    const port = WangHttp.Listen("127.0.0.1:0");
     AssertEq(Json.Type(port),"int");
     Io.Println("PORT="+Json.AsString(port));
     for i in 0..9 {
-        const req = http.Accept(5000);
+        const req = WangHttp.Accept(5000);
         AssertEq(Json.Type(req),"object");
         const path = Json.AsString(Json.Get(req,"path"));
         var res = Json.Parse(r#"{"status":200,"text":"safe"}"#);
@@ -18,8 +18,8 @@ fn main() {
         else if (path == "/reset") { res = Json.Parse(r#"{"status":205}"#); }
         else if (path == "/conditional") { res = Json.Parse(r#"{"status":200,"file":"/nonexistent-synthetic-wang-http-fixture","etag":"\"comma,value\"","gzip":true}"#); }
         else if (path == "/exact") { res = Json.Parse(r#"{"status":200,"headers":{"X.One":"literal","123":"number"},"text":"safe"}"#); }
-        AssertEq(Json.Stringify(http.Reply(req,res)),"true");
-        AssertEq(Json.Type(http.Reply(req,res)),"null");
+        AssertEq(Json.Stringify(WangHttp.Reply(req,res)),"true");
+        AssertEq(Json.Type(WangHttp.Reply(req,res)),"null");
     }
     Io.Println("server-response-policy: 9 replied exactly once");
 }

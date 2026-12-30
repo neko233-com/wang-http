@@ -1,5 +1,5 @@
-import binary;
-import http;
+import Binary;
+import WangHttp;
 
 // Explicit local cooperative readiness cohort. This is an owner-driven event
 // loop, not Wang async/await or an implicit fallback for FetchBytesBounded.
@@ -7,10 +7,10 @@ pub class CooperativeLocalRequest {
     Method:string; Url:string; Headers:Map<string,string>; Body:bytes; AllowedEndpoint:string;
 }
 pub class CooperativeLocalBatch {
-    Accepted:bool; Code:string; PeakOpen:int32; Results:List<http.BoundedBinaryFetchResult>;
+    Accepted:bool; Code:string; PeakOpen:int32; Results:List<WangHttp.BoundedBinaryFetchResult>;
 }
 class CooperativeSlot {
-    Index:int32; Endpoint:string; Wire:bytes; HeadOnly:bool; Data:bytes; Scanner:http.FrameScan;
+    Index:int32; Endpoint:string; Wire:bytes; HeadOnly:bool; Data:bytes; Scanner:WangHttp.FrameScan;
     Handle:int64; Phase:int32; Sent:int32; Received:int32; Attempted:bool; Error:string;
     fn Finish(owner:int64,code:string)->bool {
         var good=true;
@@ -64,15 +64,15 @@ class CooperativeSlot {
             if(got==0){return self.Finish(owner,"");}
             self.Received+=got as int32;
             if(self.Received>limit){return self.Finish(owner,"response limit");}
-            const complete=http.AdvanceBinaryFrame(self.Scanner,self.Data,self.Received,limit,self.HeadOnly);
+            const complete=WangHttp.AdvanceBinaryFrame(self.Scanner,self.Data,self.Received,limit,self.HeadOnly);
             if(self.Scanner.Error!=""){return self.Finish(owner,self.Scanner.Error);}
             if(complete){return self.Finish(owner,"");}
         }
         return true;
     }
-    fn Outcome()->http.BoundedBinaryFetchResult {
-        if(self.Error!=""){return http.BoundedBinaryFailure(self.Error,self.Attempted);}
-        return http.FinishBinaryFrame(self.Data.Slice(0,self.Received),self.HeadOnly);
+    fn Outcome()->WangHttp.BoundedBinaryFetchResult {
+        if(self.Error!=""){return WangHttp.BoundedBinaryFailure(self.Error,self.Attempted);}
+        return WangHttp.FinishBinaryFrame(self.Data.Slice(0,self.Received),self.HeadOnly);
     }
 }
 fn RefusedCohort(code:string)->CooperativeLocalBatch {
@@ -104,13 +104,13 @@ pub fn FetchManyLocalCooperative(requests:List<CooperativeLocalRequest>,timeoutM
     for i in 0..count{
         const request=requests.Get(i);
         if(!request.AllowedEndpoint.StartsWith("127.0.0.1:")||!LocalHeaders(request.Headers)){return RefusedCohort("explicit local credential-free endpoint required");}
-        const prepared=http.PrepareHttpBytesRequest(request.Method,request.Url,request.Headers,request.Body,request.AllowedEndpoint);
+        const prepared=WangHttp.PrepareHttpBytesRequest(request.Method,request.Url,request.Headers,request.Body,request.AllowedEndpoint);
         if(!prepared.Ok){return RefusedCohort(prepared.Error);}
         charge+=prepared.Wire.Len();
         if(charge>33554432){return RefusedCohort("aggregate buffer limit");}
         const wire=Bytes.New(prepared.Wire.Len());
-        if(!binary.copy(wire,0,prepared.Wire,0,wire.Len())){return RefusedCohort("request copy failed");}
-        slots.Push(new CooperativeSlot{Index:i,Endpoint:prepared.Endpoint,Wire:wire,HeadOnly:request.Method.ToUpper()=="HEAD",Data:Bytes.New(maxResponseBytes+1),Scanner:http.NewBinaryFrameScan(),Handle:0,Phase:0,Sent:0,Received:0,Attempted:false,Error:""});
+        if(!Binary.copy(wire,0,prepared.Wire,0,wire.Len())){return RefusedCohort("request copy failed");}
+        slots.Push(new CooperativeSlot{Index:i,Endpoint:prepared.Endpoint,Wire:wire,HeadOnly:request.Method.ToUpper()=="HEAD",Data:Bytes.New(maxResponseBytes+1),Scanner:WangHttp.NewBinaryFrameScan(),Handle:0,Phase:0,Sent:0,Received:0,Attempted:false,Error:""});
     }
     const created=Net.TcpReadyCreate(count);
     if(!Result.IsOk(created)){return RefusedCohort(Result.ErrorOr(created,"readiness unsupported"));}
@@ -153,7 +153,7 @@ pub fn FetchManyLocalCooperative(requests:List<CooperativeLocalRequest>,timeoutM
         }
     }
     if(Net.TcpReadyClose(owner)!=1&&code==""){code="readiness close failed";}
-    const results:List<http.BoundedBinaryFetchResult> = List.New();
+    const results:List<WangHttp.BoundedBinaryFetchResult> = List.New();
     for i in 0..count{results.Push(slots.Get(i).Outcome());}
     return new CooperativeLocalBatch{Accepted:true,Code:code,PeakOpen:peak,Results:results};
 }

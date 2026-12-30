@@ -1,22 +1,22 @@
-import "../src/lib.wang" as http;
-import binary;
+import "../src/Lib.wang" as WangHttp;
+import Binary;
 
 fn Join(first:bytes,second:bytes) -> bytes {
     var data=Bytes.New(first.Len()+second.Len());
-    Assert(binary.copy(data,0,first,0,first.Len()));
-    Assert(binary.copy(data,first.Len(),second,0,second.Len()));
+    Assert(Binary.copy(data,0,first,0,first.Len()));
+    Assert(Binary.copy(data,first.Len(),second,0,second.Len()));
     return data;
 }
 
 @Test
 fn BinaryParserRetainsRawBytesAndRejectsAmbiguity() {
     const body=Crypto.HexDecodeBytes("00ff80c3a90d0a");
-    const fixed=http.ParseResponseBytes(Join("HTTP/1.1 200 OK\r\nContent-Length: 7\r\n\r\n".AsBytes(),body));
+    const fixed=WangHttp.ParseResponseBytes(Join("HTTP/1.1 200 OK\r\nContent-Length: 7\r\n\r\n".AsBytes(),body));
     Assert(fixed.Ok); AssertEq(Crypto.HexEncode(fixed.Body),"00ff80c3a90d0a");
-    const chunked=http.ParseResponseBytes(Join(Join("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n7\r\n".AsBytes(),body),"\r\n0\r\nX-Trace: x\r\n\r\n".AsBytes()));
+    const chunked=WangHttp.ParseResponseBytes(Join(Join("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n7\r\n".AsBytes(),body),"\r\n0\r\nX-Trace: x\r\n\r\n".AsBytes()));
     Assert(chunked.Ok); AssertEq(Crypto.HexEncode(chunked.Body),"00ff80c3a90d0a");
     for raw in ["HTTP/1.1 200 OK\r\nContent-Length: 1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n","HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nx","HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nx\r\n0\r\nContent-Length: 1\r\n\r\n","HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\nx"] {
-        const result=http.ParseResponseBytes(raw.AsBytes());
+        const result=WangHttp.ParseResponseBytes(raw.AsBytes());
         Assert(!result.Ok && result.Error!="" && result.Body.Len()==0);
     }
 }
@@ -83,7 +83,7 @@ fn BinaryFetchCompletesFramedBytesBeforeEofAndRetainsCloseDelimited() {
         wang func BinaryPeer(address,done,mode);
         const endpoint=address.Receive();
         const started=Time.NowUs();
-        const result=http.FetchBytesBounded("POST","http://"+endpoint+"/binary",Map.New(),Crypto.HexDecodeBytes("00ff807f"),endpoint,250,1024);
+        const result=WangHttp.FetchBytesBounded("POST","http://"+endpoint+"/binary",Map.New(),Crypto.HexDecodeBytes("00ff807f"),endpoint,250,1024);
         const elapsed=Time.NowUs()-started;
         AssertEq(done.Receive(),"00ff807f");
         Assert(result.TransportOk && !result.UnknownOutcome && result.Response.Ok);
@@ -99,7 +99,7 @@ fn BinaryFetchRejectsTruncationDeclaredCapExcessAndStall() {
         const done:Channel<string> = Channel.Create(1);
         wang func BinaryPeer(address,done,mode);
         const endpoint=address.Receive();
-        const result=http.FetchBytesBounded("POST","http://"+endpoint+"/binary",Map.New(),Crypto.HexDecodeBytes("00ff807f"),endpoint,250,1024);
+        const result=WangHttp.FetchBytesBounded("POST","http://"+endpoint+"/binary",Map.New(),Crypto.HexDecodeBytes("00ff807f"),endpoint,250,1024);
         AssertEq(done.Receive(),"00ff807f");
         Assert(!result.TransportOk && result.UnknownOutcome && result.Response.Body.Len()==0);
         if (mode==4) { AssertEq(result.Response.Error,"response limit"); }
@@ -114,10 +114,10 @@ fn BinaryParserRejectsDuplicateRangeIdentity() {
         "HTTP/1.1 206 Partial Content\r\nContent-Length: 1\r\nContent-Range: bytes 0-0/1\r\ncontent-range: bytes 1-1/2\r\n\r\nx",
         "HTTP/1.1 206 Partial Content\r\nContent-Length: 1\r\nETag: \"one\"\r\netag: \"one\"\r\n\r\nx"
     ] {
-        const result=http.ParseResponseBytes(raw.AsBytes());
+        const result=WangHttp.ParseResponseBytes(raw.AsBytes());
         Assert(!result.Ok && result.Body.Len()==0);
         AssertEq(result.Error,"duplicate singular response header");
     }
-    const good=http.ParseResponseBytes("HTTP/1.1 206 Partial Content\r\nContent-Length: 1\r\nContent-Range: bytes 0-0/1\r\nETag: \"one\"\r\n\r\nx".AsBytes());
+    const good=WangHttp.ParseResponseBytes("HTTP/1.1 206 Partial Content\r\nContent-Length: 1\r\nContent-Range: bytes 0-0/1\r\nETag: \"one\"\r\n\r\nx".AsBytes());
     Assert(good.Ok);AssertEq(good.Headers.Get("content-range"),"bytes 0-0/1");
 }

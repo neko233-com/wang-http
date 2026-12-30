@@ -5,4 +5,4 @@ entry = "src/Lib.wang"
 description = "Optional native Linux x64 bounded HTTPS client using explicitly trusted TLS archive and CA"
 
 [dependencies]
-http = { git = "https://github.com/neko233-com/wang-http", branch = "main" }
+WangHttp = { git = "https://github.com/neko233-com/wang-http", branch = "main" }

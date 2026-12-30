@@ -22,7 +22,7 @@ git -C "$repo" archive "$pin" src wang.toml https/src https/wang.toml https/test
 cp "$scratch/source/https/tests/NativeGate.wang" "$scratch/app/Main.wang"
 python3 -B - "$scratch/source/https/wang.toml" <<'PY'
 import sys,pathlib
-p=pathlib.Path(sys.argv[1]);s=p.read_text();old='http = { git = "https://github.com/neko233-com/wang-http", branch = "main" }';assert s.count(old)==1;p.write_text(s.replace(old,'http = { path = ".." }'))
+p=pathlib.Path(sys.argv[1]);s=p.read_text();old='WangHttp = { git = "https://github.com/neko233-com/wang-http", branch = "main" }';assert s.count(old)==1;p.write_text(s.replace(old,'WangHttp = { path = ".." }'))
 PY
 cat > "$scratch/app/wang.toml" <<'MANIFEST'
 [package]
@@ -30,7 +30,7 @@ name="wang-http-direct-stock-proof"
 version="0.1.0"
 entry="Main.wang"
 [dependencies]
-https={path="../source/https"}
+WangHttps={path="../source/https"}
 MANIFEST
 env -i CWANG=0 PATH= HOME="$scratch/home" "$WANG_GATE_COMPILER" check "$scratch/app"
 env -i CWANG=0 PATH= HOME="$scratch/home" "$WANG_GATE_COMPILER" build-bin "$scratch/app" --no-plugins --target x86_64-unknown-linux-musl -o "$scratch/run/client"

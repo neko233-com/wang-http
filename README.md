@@ -10,22 +10,22 @@ Use a [Wang](https://github.com/neko233-com/wang-mig) VM with `wang run --servic
 
 ```toml
 [dependencies]
-httpx = { git = "https://github.com/neko233-com/wang-http", tag = "v0.2.0" }
+WangHttp = { git = "https://github.com/neko233-com/wang-http", branch = "main" }
 ```
 
-Run `wang get --update` from the package root. Save the following as `Main.wang` and run `wang run --service Main.wang`.
+Run `wang get . --install WangHttp --commit <reviewed-full-commit> --reachable` from the package root. Save the following as `Main.wang` and run `wang run --service .`.
 
 ```wang
-import httpx;
+import WangHttp;
 
 fn main() {
-    const port = httpx.Listen("127.0.0.1:6882");
+    const port = WangHttp.Listen("127.0.0.1:6882");
     AssertEq(Json.Type(port), "int");
     while (true) {
-        const req = httpx.Accept(500);
+        const req = WangHttp.Accept(500);
         if (Json.Type(req) == "object") {
             const reply = Json.Parse(r#"{"status":200,"data":{"ok":true},"gzip":true}"#);
-            httpx.Reply(req, reply);
+            WangHttp.Reply(req, reply);
         }
     }
 }
@@ -212,3 +212,7 @@ f7ccb924. On that older compiler, WBC encoding fails before dispatch with
 ### Cooperative local readiness (explicit interim)
 
 The optional `cooperative/` package (`wang-http-cooperative`) exports `FetchManyLocalCooperative`, moved from the root so normal HTTP consumers retain strict WBC support. It drives up to64 explicit loopback HTTP requests on one native readiness owner, no Task.Launch or implicit fallback. Actual Mac arm64: eight requests in flight, sampled client one OS thread; timeout/cancel/malformed and delayed-read binary pressure. [Exact scope and reproduction](docs/CooperativeLocal.md). Not Wang async/await, TLS, Windows or real provider.
+
+## Canonical source migration / 规范源码
+
+Use `WangHttp`, distinct from native `Http`, and exact `src/Lib.wang` entry. Optional same-source child keys are `WangHttps` (subdir https) and `HttpCooperative` (subdir cooperative). Git origins/subdirs remain unchanged; historical tags are unchanged and not current canonical proof. CWANG=0 Mac primary development b7c9c8a64b3e strict ownership and local VM45/45; strict retirement compiler 19f2689062bb checked root 7/274/43, optional HTTPS8/298/45, cooperative8/282/46 with ownership clean; targeted Retry-After singular parser 1/1 and external fixed PUT private-owner direct/reflect/construct refusal PASS, 41 API articles generated. No new live service/native or full platform claim.

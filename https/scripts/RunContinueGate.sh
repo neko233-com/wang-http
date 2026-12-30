@@ -44,22 +44,22 @@ name = "wang-http-continue-gate"
 version = "0.1.0"
 entry = "Main.wang"
 [dependencies]
-http = { git = "https://github.com/neko233-com/wang-http", branch = "main" }
-https = { git_package = { origin = "https://github.com/neko233-com/wang-http", branch = "main", subdir = "https" } }
+WangHttp = { git = "https://github.com/neko233-com/wang-http", branch = "main" }
+WangHttps = { git_package = { origin = "https://github.com/neko233-com/wang-http", branch = "main", subdir = "https" } }
 MANIFEST
 env -u WANG_TLS_STATIC_ARCHIVE -u WANG_TLS_UNWIND_ARCHIVE python3 -B - "$WANG_GATE_COMPILER" "$scratch/app" "$pin" <<'PY'
 import os,signal,subprocess,sys,tomllib
 compiler,app,pin=sys.argv[1:]
-p=subprocess.Popen([compiler,"get",app,"--install","https","--commit",pin,"--reachable"],start_new_session=True)
+p=subprocess.Popen([compiler,"get",app,"--install","WangHttps","--commit",pin,"--reachable"],start_new_session=True)
 try: code=p.wait(timeout=60)
 except subprocess.TimeoutExpired:
  os.killpg(p.pid,signal.SIGKILL);p.wait();raise SystemExit(124)
 if code:raise SystemExit(code)
 with open(app+"/wang.lock","rb") as f: lock=tomllib.load(f)
 rows={r["name"]:r for r in lock["packages"]}
-assert lock["version"]==3 and set(rows)=={"http","https"}
-assert all(rows[k]["commit"]==pin for k in ("http","https"))
-assert rows["https"]["subdir"]=="https"
+assert lock["version"]==3 and set(rows)=={"WangHttp","WangHttps"}
+assert all(rows[k]["commit"]==pin for k in ("WangHttp","WangHttps"))
+assert rows["WangHttps"]["subdir"]=="https"
 PY
 lock_hash="$(shasum -a256 "$scratch/app/wang.lock")"
 if [[ "$mode" == 0 ]]; then

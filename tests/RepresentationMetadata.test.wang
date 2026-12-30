@@ -1,10 +1,10 @@
-import "../src/lib.wang" as http;
+import "../src/Lib.wang" as WangHttp;
 
 @Test
 fn SingularRepresentationMetadata() {
-    const good=http.ParseResponseBytes("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Encoding: identity\r\nContent-Length: 2\r\n\r\nok".AsBytes());
+    const good=WangHttp.ParseResponseBytes("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Encoding: identity\r\nContent-Length: 2\r\n\r\nok".AsBytes());
     Assert(good.Ok); AssertEq(good.Headers.Get("content-type"),"application/json"); AssertEq(good.Headers.Get("content-encoding"),"identity"); AssertEq(good.Body.AsString(),"ok");
-    const trace=http.ParseResponseBytes("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\nX-Trace: yes\r\n\r\n".AsBytes());
+    const trace=WangHttp.ParseResponseBytes("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\nX-Trace: yes\r\n\r\n".AsBytes());
     Assert(trace.Ok); AssertEq(trace.Body.AsString(),"ok");
     for raw in [
         "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\ncOnTeNt-TyPe: application/json\r\nContent-Length: 2\r\n\r\nok",
@@ -15,7 +15,7 @@ fn SingularRepresentationMetadata() {
         "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\ncontent-type: text/plain\r\n\r\n",
         "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\nCoNtEnT-EnCoDiNg: gzip\r\n\r\n"
     ] {
-        const result=http.ParseResponseBytes(raw.AsBytes()); Assert(!result.Ok && result.Error!="" && result.Body.Len()==0);
-        const bounded=http.FinishBinaryFrame(raw.AsBytes(),false); Assert(!bounded.TransportOk && bounded.UnknownOutcome && bounded.Response.Body.Len()==0);
+        const result=WangHttp.ParseResponseBytes(raw.AsBytes()); Assert(!result.Ok && result.Error!="" && result.Body.Len()==0);
+        const bounded=WangHttp.FinishBinaryFrame(raw.AsBytes(),false); Assert(!bounded.TransportOk && bounded.UnknownOutcome && bounded.Response.Body.Len()==0);
     }
 }

@@ -1,26 +1,26 @@
 // Run this integration fixture only with the service-enabled Wang VM.
-import "../src/lib.wang" as http;
-import fs;
+import "../src/Lib.wang" as WangHttp;
+import FileSystem;
 
 fn server(root: string) {
     for i in 0..9 {
-        const req = http.Accept(5000);
+        const req = WangHttp.Accept(5000);
         AssertEq(Json.Type(req), "object");
         const path = Json.AsString(Json.Get(req, "path"));
         var res = Json.Parse(r#"{"status":200}"#);
         if (path == "/json") {
-            const data = http.ReadJson(req, 64);
+            const data = WangHttp.ReadJson(req, 64);
             if (Json.Type(data) == "object") {
                 Json.Set(res, "data", data);
             } else {
                 Json.Set(res, "status", Json.FromI64(400));
             }
         } else if (path == "/upload") {
-            const form = http.Multipart(req, root + "/parts", 2, 32);
+            const form = WangHttp.Multipart(req, root + "/parts", 2, 32);
             if (Json.Type(form) == "object") {
                 AssertEq(Json.AsString(Json.Get(form, "fields.title")), "example");
                 AssertEq(Json.AsI64(Json.Get(form, "files[0].bytes")), 7);
-                AssertEq(fs.read_text(root + "/parts/0"), "payload");
+                AssertEq(FileSystem.read_text(root + "/parts/0"), "payload");
                 Json.Set(res, "text", Json.FromString("saved"));
             } else {
                 Json.Set(res, "status", Json.FromI64(400));
@@ -31,57 +31,57 @@ fn server(root: string) {
             Json.Set(res, "gzip", Json.FromBool(true));
             Json.Set(res, "text", Json.FromString(message));
         } else {
-            res = http.Static(req, root + "/public");
+            res = WangHttp.Static(req, root + "/public");
         }
-        const sent = http.Reply(req, res);
+        const sent = WangHttp.Reply(req, res);
         AssertEq(Json.Stringify(sent), "true");
-        AssertEq(Json.Type(http.Reply(req, res)), "null");
+        AssertEq(Json.Type(WangHttp.Reply(req, res)), "null");
     }
 }
 
 fn main() {
     const root = "build/loopback-" + Uuid.New();
-    fs.mkdir_all(root + "/public");
-    fs.mkdir_all(root + "/parts");
-    fs.write_text(root + "/public/index.html", "0123456789");
-    const port = http.Listen("127.0.0.1:0");
+    FileSystem.mkdir_all(root + "/public");
+    FileSystem.mkdir_all(root + "/parts");
+    FileSystem.write_text(root + "/public/index.html", "0123456789");
+    const port = WangHttp.Listen("127.0.0.1:0");
     AssertEq(Json.Type(port), "int");
-    AssertEq(Json.Type(http.Accept(1)), "null");
+    AssertEq(Json.Type(WangHttp.Accept(1)), "null");
     const base = "http://127.0.0.1:" + Json.AsString(port);
     const task = Task.Launch(server, root);
-    const full = http.Get(base + "/");
+    const full = WangHttp.Get(base + "/");
     AssertEq(full.Status, 200);
     AssertEq(full.Body, "0123456789");
 
     const cached: Map<string, string> = Map.New();
     cached.Set("If-None-Match", full.Headers.Get("etag"));
-    AssertEq(http.Fetch("GET", base + "/", cached, "").Status, 304);
+    AssertEq(WangHttp.Fetch("GET", base + "/", cached, "").Status, 304);
 
     const range: Map<string, string> = Map.New();
     range.Set("Range", "bytes=2-5");
-    const part = http.Fetch("GET", base + "/index.html", range, "");
+    const part = WangHttp.Fetch("GET", base + "/index.html", range, "");
     AssertEq(part.Status, 206);
     AssertEq(part.Body, "2345");
     AssertEq(part.Headers.Get("content-range"), "bytes 2-5/10");
     range.Set("Range", "bytes=99-");
-    AssertEq(http.Fetch("GET", base + "/", range, "").Status, 416);
-    AssertEq(http.Get(base + "/../index.html").Status, 404);
+    AssertEq(WangHttp.Fetch("GET", base + "/", range, "").Status, 416);
+    AssertEq(WangHttp.Get(base + "/../index.html").Status, 404);
 
     const supported: Map<string, string> = Map.New();
     supported.Set("Accept-Encoding", "gzip");
-    const compressed = http.Fetch("GET", base + "/gzip", supported, "");
+    const compressed = WangHttp.Fetch("GET", base + "/gzip", supported, "");
     AssertEq(compressed.Headers.Get("content-encoding"), "gzip");
-    AssertEq(http.PostJson(base + "/json", r#"{"value":"ok"}"#).Body, r#"{"value":"ok"}"#);
-    AssertEq(http.PostJson(base + "/json", "bad").Status, 400);
+    AssertEq(WangHttp.PostJson(base + "/json", r#"{"value":"ok"}"#).Body, r#"{"value":"ok"}"#);
+    AssertEq(WangHttp.PostJson(base + "/json", "bad").Status, 400);
 
     const fields: Map<string, string> = Map.New();
     fields.Set("title", "example");
-    const files: List<http.FormFile> = List.New();
-    files.Push(new http.FormFile { field: "files", filename: "example.txt", content_type: "text/plain", content: "payload" });
-    AssertEq(http.PostMultipart(base + "/upload", fields, files).Body, "saved");
+    const files: List<WangHttp.FormFile> = List.New();
+    files.Push(new WangHttp.FormFile { field: "files", filename: "example.txt", content_type: "text/plain", content: "payload" });
+    AssertEq(WangHttp.PostMultipart(base + "/upload", fields, files).Body, "saved");
     Assert(task.Join());
-    fs.grant("delete");
-    fs.remove_all(root);
-    fs.revoke("delete");
+    FileSystem.grant("delete");
+    FileSystem.remove_all(root);
+    FileSystem.revoke("delete");
     Io.Println("service loopback: 9 responses verified");
 }

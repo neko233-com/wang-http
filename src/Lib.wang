@@ -1,8 +1,8 @@
 // HTTP/1.1 client, routing and streaming service helpers.
-import "Server.wang" as transport;
-import binary;
-import utf8;
-import uri;
+import "Server.wang" as Transport;
+import Binary;
+import Utf8;
+import Uri;
 
 fn HeaderMapValid(headers: Map<string, string>) -> bool {
     var seen: Map<string, bool> = Map.New();
@@ -18,32 +18,32 @@ fn HeaderMapValid(headers: Map<string, string>) -> bool {
 
 fn OriginTargetValid(target: string) -> bool {
     if (!target.StartsWith("/")) { return false; }
-    var parsed = uri.parse(target);
+    var parsed = Uri.parse(target);
     return parsed.ok && parsed.scheme == "" && parsed.host == "" && !parsed.has_fragment;
 }
 
-fn AddressPort(address: uri.Address) -> int64 {
+fn AddressPort(address: Uri.Address) -> int64 {
     if (address.port == "") { if (address.scheme.ToLower()=="https") { return 443; } return 80; }
     return DecimalSize(address.port, 65535);
 }
 
-fn SameOrigin(first: uri.Address, second: uri.Address) -> bool {
+fn SameOrigin(first: Uri.Address, second: Uri.Address) -> bool {
     return first.ok && second.ok && first.scheme.ToLower() == "http" && second.scheme.ToLower() == "http" && first.host != "" && first.host.ToLower() == second.host.ToLower() && AddressPort(first) == AddressPort(second) && AddressPort(first) > 0;
 }
 
-fn HostHeader(address: uri.Address) -> string {
+fn HostHeader(address: Uri.Address) -> string {
     if (address.port == "") { return address.host; }
     return address.host + ":" + ToString(AddressPort(address));
 }
 
-fn RequestTarget(address: uri.Address) -> string {
+fn RequestTarget(address: Uri.Address) -> string {
     var path = address.path;
     if (path == "") { path = "/"; }
     if (address.has_query) { path += "?" + address.query; }
     return path;
 }
 
-fn FetchHeadersValid(headers: Map<string, string>, address: uri.Address) -> bool {
+fn FetchHeadersValid(headers: Map<string, string>, address: Uri.Address) -> bool {
     if (!HeaderMapValid(headers)) { return false; }
     var keys = headers.Keys();
     for i in 0..keys.Len() {
@@ -53,7 +53,7 @@ fn FetchHeadersValid(headers: Map<string, string>, address: uri.Address) -> bool
         if (name == "connection" && value.Trim().ToLower() != "close") { return false; }
         if (name == "upgrade" || name == "proxy-connection" || name == "expect" || name == "proxy-authorization") { return false; }
         if (name == "host") {
-            var host = uri.parse(address.scheme+"://" + value);
+            var host = Uri.parse(address.scheme+"://" + value);
             if (!host.ok || host.host.ToLower()!=address.host.ToLower() || AddressPort(host)!=AddressPort(address) || host.path != "" || host.has_query || host.has_fragment) { return false; }
         }
     }
@@ -400,7 +400,7 @@ fn DecodeChunked(body: bytes) -> ChunkResult {
                     return new ChunkResult { Ok: true, Body: result };
                 }
                 var raw = body.Slice(pos, trailerEnd);
-                if (!utf8.valid(raw)) { return BadChunk(); }
+                if (!Utf8.valid(raw)) { return BadChunk(); }
                 var line = raw.AsString();
                 var colon = line.IndexOf(":");
                 if (colon <= 0) { return BadChunk(); }
@@ -413,7 +413,7 @@ fn DecodeChunked(body: bytes) -> ChunkResult {
         }
         if (size > body.Len() - pos - 2) { return BadChunk(); }
         if (body[pos + size] != 13 || body[pos + size + 1] != 10) { return BadChunk(); }
-        if (!binary.copy(output, written, body, pos, size)) { return BadChunk(); }
+        if (!Binary.copy(output, written, body, pos, size)) { return BadChunk(); }
         written += size;
         pos += size + 2;
     }
@@ -447,7 +447,7 @@ fn ParseResponseBytesInternal(data: bytes, headOnly: bool) -> BinaryFetchRespons
     if (cut < 0) { return BadBinaryResponse(0, headers, "malformed response"); }
     if (cut > 65536) { return BadBinaryResponse(0, headers, "headers too large"); }
     var headBytes = data.Slice(0, cut);
-    if (!utf8.valid(headBytes)) { return BadBinaryResponse(0,headers,"invalid utf8 headers"); }
+    if (!Utf8.valid(headBytes)) { return BadBinaryResponse(0,headers,"invalid utf8 headers"); }
     var head = headBytes.AsString();
     var lines = head.Split("\r\n");
     var statusLine = lines.Get(0);
@@ -503,7 +503,7 @@ fn ParseResponseBytesInternal(data: bytes, headOnly: bool) -> BinaryFetchRespons
 fn ParseResponseInternal(raw:string,headOnly:bool) -> FetchResult {
     var parsed=ParseResponseBytesInternal(raw.AsBytes(),headOnly);
     if (parsed.Error!="") { return BadResponse(parsed.Status,parsed.Headers,parsed.Error); }
-    if (!utf8.valid(parsed.Body)) { return BadResponse(parsed.Status,parsed.Headers,"invalid utf8 body"); }
+    if (!Utf8.valid(parsed.Body)) { return BadResponse(parsed.Status,parsed.Headers,"invalid utf8 body"); }
     return new FetchResult { Ok:parsed.Ok, Status:parsed.Status, Headers:CopyHeaders(parsed.Headers), Body:parsed.Body.AsString(), Error:"" };
 }
 // @api Parse one complete binary HTTP response, retaining exact body bytes. | 解析一条完整 HTTP 二进制响应，保留原始正文字节。
@@ -516,7 +516,7 @@ pub fn ParseResponse(raw: string) -> FetchResult {
 
 // @api Perform one plaintext HTTP request, with bounded response parsing. | 执行一次明文 HTTP 请求并限制响应解析大小。
 pub fn Fetch(method: string, url: string, headers: Map<string, string>, body: string) -> FetchResult {
-    var address = uri.parse(url);
+    var address = Uri.parse(url);
     if (!address.ok || address.scheme.ToLower() != "http") {
         return BadResponse(0, Map.New(), "only http:// URLs are supported (https rejected)");
     }
@@ -701,7 +701,7 @@ pub class PreparedBinaryRequest { Ok:bool; Error:string; Wire:bytes; Endpoint:st
 fn BadPreparedRequest(error:string) -> PreparedBinaryRequest {
     return new PreparedBinaryRequest { Ok:false, Error:error, Wire:Bytes.New(0), Endpoint:"" };
 }
-fn PrepareBinaryWire(method:string,address:uri.Address,headers:Map<string,string>,body:bytes,endpoint:string) -> PreparedBinaryRequest {
+fn PrepareBinaryWire(method:string,address:Uri.Address,headers:Map<string,string>,body:bytes,endpoint:string) -> PreparedBinaryRequest {
     var headerBytes:int64=0;
     var names=headers.Keys();
     for i in 0..names.Len() {
@@ -720,14 +720,14 @@ fn PrepareBinaryWire(method:string,address:uri.Address,headers:Map<string,string
     var prefix=rendered.AsBytes();
     if (prefix.Len()+body.Len()>1048576) { return BadPreparedRequest("invalid request"); }
     var wire=Bytes.New(prefix.Len()+body.Len());
-    if (!binary.copy(wire,0,prefix,0,prefix.Len()) || !binary.copy(wire,prefix.Len(),body,0,body.Len())) { return BadPreparedRequest("invalid request"); }
+    if (!Binary.copy(wire,0,prefix,0,prefix.Len()) || !Binary.copy(wire,prefix.Len(),body,0,body.Len())) { return BadPreparedRequest("invalid request"); }
     if (wire.Len()==0 || wire.Len()>1048576) { return BadPreparedRequest("invalid request"); }
     if (prefix.Len()>65536) { return BadPreparedRequest("request header limit"); }
     return new PreparedBinaryRequest { Ok:true, Error:"", Wire:wire, Endpoint:endpoint };
 }
 fn PrepareBinaryRequest(method:string,url:string,headers:Map<string,string>,body:bytes,allowedEndpoint:string,trustedName:string,secure:bool) -> PreparedBinaryRequest {
     if (url.AsBytes().Len()>4096 || body.Len()>1048576 || headers.Keys().Len()>128) { return BadPreparedRequest("request limit"); }
-    var address=uri.parse(url);
+    var address=Uri.parse(url);
     if (!secure) {
         if (!address.ok || address.scheme.ToLower()!="http" || !NumericIpv4(address.host) || address.has_fragment) { return BadPreparedRequest("literal IPv4 http endpoint required"); }
         var port=AddressPort(address);
@@ -739,7 +739,7 @@ fn PrepareBinaryRequest(method:string,url:string,headers:Map<string,string>,body
         // on port. Reject userinfo, fragments, IPv6 and hostname variation.
         if (!address.ok || address.scheme.ToLower()!="https" || address.has_fragment || address.host=="" || address.host.StartsWith("[")) { return BadPreparedRequest("invalid https URL"); }
         if (trustedName=="" || trustedName.Len()>253 || address.host.ToLower()!=trustedName.ToLower()) { return BadPreparedRequest("hostname not allowed"); }
-        var endpoint=uri.parse("https://"+allowedEndpoint);
+        var endpoint=Uri.parse("https://"+allowedEndpoint);
         if (!endpoint.ok || !NumericIpv4(endpoint.host) || endpoint.port=="" || endpoint.path!="" || endpoint.has_query || endpoint.has_fragment || AddressPort(endpoint)<=0 || AddressPort(endpoint)!=AddressPort(address) || allowedEndpoint!=endpoint.host+":"+ToString(AddressPort(endpoint))) { return BadPreparedRequest("endpoint not allowed"); }
     }
     return PrepareBinaryWire(method,address,headers,body,allowedEndpoint);
@@ -809,7 +809,7 @@ fn FetchBytesInternal(method:string,url:string,headers:Map<string,string>,body:b
     if (framing.Error!="") { return BoundedBinaryFailure(framing.Error,true); }
     if (!eof && !complete) { return BoundedBinaryFailure(FetchError(deadline,"receive failed"),true); }
     var raw=data.Slice(0,received);
-    if (!early && !utf8.valid(raw)) { return BoundedBinaryFailure("invalid utf8 response",true); }
+    if (!early && !Utf8.valid(raw)) { return BoundedBinaryFailure("invalid utf8 response",true); }
     if(putContinue){return FinishPutContinueFrame(raw);}
     return FinishBinaryFrame(raw,headOnly);
 }
@@ -827,7 +827,7 @@ pub fn FetchPutBytesWithContinueLocal(url:string,headers:Map<string,string>,body
 pub fn FetchBounded(method:string,url:string,headers:Map<string,string>,body:string,allowedEndpoint:string,timeoutMs:int32,maxResponseBytes:int32) -> BoundedFetchResult {
     var result=FetchBytesInternal(method,url,headers,body.AsBytes(),allowedEndpoint,timeoutMs,maxResponseBytes,false,false);
     if (!result.TransportOk) { return new BoundedFetchResult { TransportOk:false, UnknownOutcome:result.UnknownOutcome, Response:BadResponse(result.Response.Status,result.Response.Headers,result.Response.Error) }; }
-    if (!utf8.valid(result.Response.Body)) { return BoundedFailure("invalid utf8 response",true); }
+    if (!Utf8.valid(result.Response.Body)) { return BoundedFailure("invalid utf8 response",true); }
     var response=new FetchResult { Ok:result.Response.Ok, Status:result.Response.Status, Headers:CopyHeaders(result.Response.Headers), Body:result.Response.Body.AsString(), Error:"" };
     return new BoundedFetchResult { TransportOk:true, UnknownOutcome:false, Response:response };
 }
@@ -846,8 +846,8 @@ pub fn PostJson(url: string, body: string) -> FetchResult {
 }
 
 fn ResolveLocation(base: string, location: string) -> string {
-    var from = uri.parse(base);
-    var dest = uri.resolve(base, location);
+    var from = Uri.parse(base);
+    var dest = Uri.resolve(base, location);
     if (!SameOrigin(from, dest)) { return ""; }
     dest.has_fragment = false;
     return dest.text();
@@ -1017,25 +1017,25 @@ pub fn PostMultipart(url: string, fields: Map<string, string>, files: List<FormF
 
 // Server API: keep transport policy independent of the existing client builders.
 // @api Listen in the explicitly enabled Wang service runtime. | 在显式启用的 Wang 服务运行时监听端口。
-pub fn Listen(address: string) -> json { return transport.Listen(address); }
+pub fn Listen(address: string) -> json { return Transport.Listen(address); }
 // @api Accept one service request or return null on timeout. | 接收一条服务请求，超时返回 null。
-pub fn Accept(timeoutMs: int64) -> json { return transport.Accept(timeoutMs); }
+pub fn Accept(timeoutMs: int64) -> json { return Transport.Accept(timeoutMs); }
 // @api Read a service request header without case sensitivity. | 不区分大小写读取服务请求头。
-pub fn Header(req: json, name: string) -> string { return transport.Header(req, name); }
+pub fn Header(req: json, name: string) -> string { return Transport.Header(req, name); }
 // @api Match a service request path to a route pattern. | 匹配服务请求路径与路由模式。
-pub fn MatchRoute(req: json, pattern: string) -> json { return transport.MatchRoute(req, pattern); }
+pub fn MatchRoute(req: json, pattern: string) -> json { return Transport.MatchRoute(req, pattern); }
 // @api Read and bound a service JSON body. | 读取并限制服务 JSON 正文大小。
-pub fn ReadJson(req: json, limit: int64) -> json { return transport.ReadJson(req, limit); }
+pub fn ReadJson(req: json, limit: int64) -> json { return Transport.ReadJson(req, limit); }
 // @api Read multipart into an authorized dedicated directory. | 将 multipart 写入已授权专属目录。
 pub fn Multipart(req: json, dir: string, maxFiles: int64, maxBytes: int64) -> json {
-    return transport.Multipart(req, dir, maxFiles, maxBytes);
+    return Transport.Multipart(req, dir, maxFiles, maxBytes);
 }
 // @api Prepare an exact bounded response or a fixed 500 descriptor before sending. | 发送前校验有界响应描述，非法时返回固定 500。
-pub fn PrepareReply(req: json, res: json) -> json { return transport.PrepareReply(req, res); }
+pub fn PrepareReply(req: json, res: json) -> json { return Transport.PrepareReply(req, res); }
 // @api Submit one prepared service response. | 发送一次准备好的服务响应。
-pub fn Reply(req: json, res: json) -> json { return transport.Reply(req, res); }
+pub fn Reply(req: json, res: json) -> json { return Transport.Reply(req, res); }
 // @api Construct an authorized static-file response descriptor. | 创建已授权静态文件响应描述。
-pub fn Static(req: json, root: string) -> json { return transport.Static(req, root); }
+pub fn Static(req: json, root: string) -> json { return Transport.Static(req, root); }
 
 // Fixed-length streaming PUT head only. No whole-body allocation or network I/O.
 pub class PreparedFixedLengthPut { Ok:bool; Error:string; Head:bytes; Endpoint:string; ContentLength:int64; }
@@ -1043,10 +1043,10 @@ fn badFixedPut(code:string)->PreparedFixedLengthPut{return new PreparedFixedLeng
 // @api Prepare HTTPS PUT head with exact 64-bit Content-Length and trusted endpoint/name, no body/IO. | 准备精确64位正文长度及可信端点/名称的HTTPS PUT头，不含正文或IO。
 pub fn PrepareHttpsFixedLengthPut(url:string,headers:Map<string,string>,length:int64,allowedEndpoint:string,trustedName:string)->PreparedFixedLengthPut{
     if(length<1||length>6442450944||url.AsBytes().Len()>4096||headers.Keys().Len()>128){return badFixedPut("request limit");}
-    const address=uri.parse(url);
+    const address=Uri.parse(url);
     if(!address.ok||address.scheme.ToLower()!="https"||address.has_fragment||address.host==""||address.host.StartsWith("[")){return badFixedPut("invalid https URL");}
     if(trustedName==""||trustedName.Len()>253||address.host.ToLower()!=trustedName.ToLower()){return badFixedPut("hostname not allowed");}
-    const endpoint=uri.parse("https://"+allowedEndpoint);if(!endpoint.ok||!NumericIpv4(endpoint.host)||endpoint.port==""||endpoint.path!=""||endpoint.has_query||endpoint.has_fragment||AddressPort(endpoint)<=0||AddressPort(endpoint)!=AddressPort(address)||allowedEndpoint!=endpoint.host+":"+ToString(AddressPort(endpoint))){return badFixedPut("endpoint not allowed");}
+    const endpoint=Uri.parse("https://"+allowedEndpoint);if(!endpoint.ok||!NumericIpv4(endpoint.host)||endpoint.port==""||endpoint.path!=""||endpoint.has_query||endpoint.has_fragment||AddressPort(endpoint)<=0||AddressPort(endpoint)!=AddressPort(address)||allowedEndpoint!=endpoint.host+":"+ToString(AddressPort(endpoint))){return badFixedPut("endpoint not allowed");}
     if(!FetchHeadersValid(headers,address)||!OriginTargetValid(RequestTarget(address))){return badFixedPut("invalid request headers or target");}
     const host=HostHeader(address);const decimal=ToString(length);const keys=SortedKeys(headers);var size:int64=0;
     for i in 0..keys.Len(){const name=keys.Get(i);const lower=name.ToLower();const value=headers.Get(name);size+=name.AsBytes().Len()+value.AsBytes().Len()+4;if(size>65536){return badFixedPut("request header limit");}

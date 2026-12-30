@@ -1,21 +1,21 @@
-import "../src/lib.wang" as http;
-import "../src/Negotiation.wang" as policy;
+import "../src/Lib.wang" as WangHttp;
+import "../src/Negotiation.wang" as HttpPolicy;
 
 @Test
 fn server_headers_and_routes() {
     const req = Json.Parse(r#"{"path":"/assets/foo","method":"GET","headers":{"content-type":"text/plain","range":"bytes=2-6"}}"#);
-    AssertEq(http.Header(req, "Content-Type"), "text/plain");
-    AssertEq(http.Header(req, "MISSING"), "");
-    AssertEq(Json.AsString(Json.Get(http.MatchRoute(req, "/assets/:id"), "id")), "foo");
-    AssertEq(Json.Type(http.MatchRoute(req, "/other/:id")), "null");
-    AssertEq(Json.Type(http.MatchRoute(req, "/assets/:id/")), "null");
+    AssertEq(WangHttp.Header(req, "Content-Type"), "text/plain");
+    AssertEq(WangHttp.Header(req, "MISSING"), "");
+    AssertEq(Json.AsString(Json.Get(WangHttp.MatchRoute(req, "/assets/:id"), "id")), "foo");
+    AssertEq(Json.Type(WangHttp.MatchRoute(req, "/other/:id")), "null");
+    AssertEq(Json.Type(WangHttp.MatchRoute(req, "/assets/:id/")), "null");
 }
 
 @Test
 fn server_response_keeps_payload_inert() {
     const req = Json.Parse(r#"{"rid":9,"method":"GET","headers":{"accept-encoding":"br, gzip"}}"#);
     const res = Json.Parse(r#"{"status":200,"data":{"status":418,"file":"secret","headers":{"location":"unsafe"}},"gzip":true}"#);
-    const body = http.PrepareReply(req, res);
+    const body = WangHttp.PrepareReply(req, res);
     AssertEq(Json.AsI64(Json.Get(body, "rid")), 9);
     AssertEq(Json.AsI64(Json.Get(body, "status")), 200);
     AssertEq(Json.Type(Json.Get(body, "file")), "null");
@@ -28,60 +28,60 @@ fn server_response_keeps_payload_inert() {
 fn server_range_etag_and_compression() {
     const req = Json.Parse(r#"{"rid":1,"method":"GET","headers":{"accept-encoding":"gzip","range":"bytes=-3"}}"#);
     const res = Json.Parse(r#"{"status":200,"file":"clip.wav","etag":"\"fixed\"","gzip":true}"#);
-    const part = http.PrepareReply(req, res);
+    const part = WangHttp.PrepareReply(req, res);
     AssertEq(Json.AsString(Json.Get(part,"range")), "bytes=-3");
     Assert(!Json.AsBool(Json.Get(part, "gzip")));
     Json.Set(req, "headers.if-range", Json.FromString("\"other\""));
-    AssertEq(Json.AsString(Json.Get(http.PrepareReply(req,res), "range")), "");
+    AssertEq(Json.AsString(Json.Get(WangHttp.PrepareReply(req,res), "range")), "");
     Json.Set(req, "headers.if-none-match", Json.FromString("\"abc\", W/\"fixed\""));
-    const cached = http.PrepareReply(req, res);
+    const cached = WangHttp.PrepareReply(req, res);
     AssertEq(Json.AsI64(Json.Get(cached,"status")), 304);
     Assert(!Json.Has(cached,"file"));
     Json.Set(req,"method",Json.FromString("POST"));
-    AssertEq(Json.AsI64(Json.Get(http.PrepareReply(req,res),"status")), 200);
+    AssertEq(Json.AsI64(Json.Get(WangHttp.PrepareReply(req,res),"status")), 200);
 }
 
 @Test
 fn server_gzip_quality_and_range_boundaries() {
     const req = Json.Parse(r#"{"rid":3,"method":"GET","headers":{"accept-encoding":"gzip;q=0, *;q=1"}}"#);
     const res = Json.Parse(r#"{"status":200,"text":"data","gzip":true}"#);
-    Assert(!Json.AsBool(Json.Get(http.PrepareReply(req, res), "gzip")));
+    Assert(!Json.AsBool(Json.Get(WangHttp.PrepareReply(req, res), "gzip")));
     Json.Set(req,"headers.accept-encoding",Json.FromString("GZip; q=0.4"));
-    Assert(Json.AsBool(Json.Get(http.PrepareReply(req, res), "gzip")));
+    Assert(Json.AsBool(Json.Get(WangHttp.PrepareReply(req, res), "gzip")));
     Json.Set(req,"headers.accept-encoding",Json.FromString("xgzip"));
-    Assert(!Json.AsBool(Json.Get(http.PrepareReply(req, res), "gzip")));
+    Assert(!Json.AsBool(Json.Get(WangHttp.PrepareReply(req, res), "gzip")));
 }
 
 @Test
 fn server_rejects_unsafe_control_metadata() {
     const req = Json.Parse(r#"{"rid":3,"method":"GET"}"#);
     const res = Json.Parse(r#"{"status":200,"headers":{"X-Test":"one\r\nTwo: hidden"}}"#);
-    AssertEq(Json.AsI64(Json.Get(http.PrepareReply(req,res), "status")), 500);
-    AssertEq(Json.AsI64(Json.Get(http.PrepareReply(req,Json.Parse(r#"{"status":"bad"}"#)), "status")), 500);
-    Assert(!policy.SafePath("/../index.html"));
+    AssertEq(Json.AsI64(Json.Get(WangHttp.PrepareReply(req,res), "status")), 500);
+    AssertEq(Json.AsI64(Json.Get(WangHttp.PrepareReply(req,Json.Parse(r#"{"status":"bad"}"#)), "status")), 500);
+    Assert(!HttpPolicy.SafePath("/../index.html"));
 }
 
 
 @Test
 fn static_only_accepts_clean_public_asset_names() {
-    Assert(policy.SafePath("/assets/style-1.css"));
-    Assert(!policy.SafePath("/.env"));
-    Assert(!policy.SafePath("/assets//app.js"));
-    Assert(!policy.SafePath("/assets/%2e%2e/app.js"));
-    Assert(!policy.SafePath("/assets/a:stream.js"));
-    Assert(!policy.SafePath("/assets/..\\app.js"));
-    AssertEq(policy.Mime("app.MJS"),"text/javascript; charset=utf-8");
-    AssertEq(policy.Mime("hidden.sqlite"),"");
+    Assert(HttpPolicy.SafePath("/assets/style-1.css"));
+    Assert(!HttpPolicy.SafePath("/.env"));
+    Assert(!HttpPolicy.SafePath("/assets//app.js"));
+    Assert(!HttpPolicy.SafePath("/assets/%2e%2e/app.js"));
+    Assert(!HttpPolicy.SafePath("/assets/a:stream.js"));
+    Assert(!HttpPolicy.SafePath("/assets/..\\app.js"));
+    AssertEq(HttpPolicy.Mime("app.MJS"),"text/javascript; charset=utf-8");
+    AssertEq(HttpPolicy.Mime("hidden.sqlite"),"");
 }
 
 @Test
 fn request_and_response_setters_update_and_return_headers() {
-    const req = http.NewRequest("GET", "/");
-    const changed = http.SetHeader(req,"Accept","application/json");
+    const req = WangHttp.NewRequest("GET", "/");
+    const changed = WangHttp.SetHeader(req,"Accept","application/json");
     AssertEq(req.Headers.Get("Accept"),"application/json");
     AssertEq(changed.Headers.Get("Accept"),"application/json");
-    const res = http.NewResponse(200,"OK");
-    const changedRes = http.SetResponseHeader(res,"Vary","Accept-Encoding");
+    const res = WangHttp.NewResponse(200,"OK");
+    const changedRes = WangHttp.SetResponseHeader(res,"Vary","Accept-Encoding");
     AssertEq(res.Headers.Get("Vary"),"Accept-Encoding");
     AssertEq(changedRes.Headers.Get("Vary"),"Accept-Encoding");
 }
@@ -103,7 +103,7 @@ fn prepared_reply_rejects_ambiguous_and_bodyless_payloads() {
         r#"{"status":200,"etag":"\"a\"","headers":{"eTAG":"\"b\""}}"#
     ];
     for i in 0..invalid.Len() {
-        const response = http.PrepareReply(req,Json.Parse(invalid.Get(i)));
+        const response = WangHttp.PrepareReply(req,Json.Parse(invalid.Get(i)));
         AssertEq(Json.AsI64(Json.Get(response,"rid")),7);
         AssertEq(Json.AsI64(Json.Get(response,"status")),500);
         AssertEq(Json.AsString(Json.Get(response,"text")),"Invalid response");
@@ -113,12 +113,12 @@ fn prepared_reply_rejects_ambiguous_and_bodyless_payloads() {
     for i in 0..allowed.Len() {
         const res = Json.Object();
         Json.Set(res,"status",Json.FromI64(allowed.Get(i)));
-        const prepared = http.PrepareReply(req,res);
+        const prepared = WangHttp.PrepareReply(req,res);
         AssertEq(Json.AsI64(Json.Get(prepared,"status")),allowed.Get(i));
         Assert(!Json.Has(prepared,"text"));
         Assert(!Json.Has(prepared,"file"));
     }
-    const arbitrary = http.PrepareReply(req,Json.Parse(r#"{"status":200,"data":null}"#));
+    const arbitrary = WangHttp.PrepareReply(req,Json.Parse(r#"{"status":200,"data":null}"#));
     AssertEq(Json.AsString(Json.Get(arbitrary,"text")),"null");
 }
 
@@ -138,10 +138,10 @@ fn prepared_reply_exact_headers_and_transport_limits() {
         r#"{"status":200,"file":"never-open","headers":{"Content-Range":"bytes 1-2/3"}}"#,
         r#"{"status":200,"gzip":true,"headers":{"Content-Encoding":"gzip"}}"#
     ];
-    for i in 0..invalid.Len() { AssertEq(Json.AsI64(Json.Get(http.PrepareReply(req,Json.Parse(invalid.Get(i))),"status")),500); }
+    for i in 0..invalid.Len() { AssertEq(Json.AsI64(Json.Get(WangHttp.PrepareReply(req,Json.Parse(invalid.Get(i))),"status")),500); }
     const exact = Json.Parse(r#"{"status":200,"headers":{"X.One":"literal","123":"number","X":"isolated"},"text":"ok"}"#);
     const before = Json.Stringify(exact);
-    const prepared = http.PrepareReply(req,exact);
+    const prepared = WangHttp.PrepareReply(req,exact);
     AssertEq(Json.AsI64(Json.Get(prepared,"status")),200);
     const headers = Json.Stringify(Json.Get(prepared,"headers"));
     Assert(headers.Contains(r#""X.One":"literal""#));
@@ -151,22 +151,22 @@ fn prepared_reply_exact_headers_and_transport_limits() {
     const fields = Json.Object();
     for i in 0..121 { Json.Put(fields,"X-"+ToString(i),Json.FromString("a")); }
     Json.Set(over,"headers",fields);
-    AssertEq(Json.AsI64(Json.Get(http.PrepareReply(req,over),"status")),500);
+    AssertEq(Json.AsI64(Json.Get(WangHttp.PrepareReply(req,over),"status")),500);
 }
 
 @Test
 fn prepared_reply_exact_etag_and_vary() {
     const req = Json.Parse(r#"{"rid":7,"method":"GET","headers":{"if-none-match":"W/\"comma,value\"","accept-encoding":"gzip"}}"#);
     const res = Json.Parse(r#"{"status":200,"file":"never-open","etag":"\"comma,value\"","headers":{"vary":"X-Accept-Encoding-Policy","accept-ranges":"none"},"gzip":true}"#);
-    const cached = http.PrepareReply(req,res);
+    const cached = WangHttp.PrepareReply(req,res);
     AssertEq(Json.AsI64(Json.Get(cached,"status")),304);
     Assert(!Json.Has(cached,"file"));
     AssertEq(Json.AsString(Json.Get(cached,"headers.vary")),"X-Accept-Encoding-Policy, Accept-Encoding");
     Json.Set(req,"headers.if-none-match",Json.FromString(r#"W/"comma,value", malformed"#));
-    const notCached = http.PrepareReply(req,res);
+    const notCached = WangHttp.PrepareReply(req,res);
     AssertEq(Json.AsI64(Json.Get(notCached,"status")),200);
     AssertEq(Json.AsString(Json.Get(notCached,"headers.Accept-Ranges")),"bytes");
     Assert(!Json.Has(notCached,"headers.accept-ranges"));
     Json.Set(req,"headers.if-none-match",Json.FromString(r#""other", "comma,value""#));
-    AssertEq(Json.AsI64(Json.Get(http.PrepareReply(req,res),"status")),304);
+    AssertEq(Json.AsI64(Json.Get(WangHttp.PrepareReply(req,res),"status")),304);
 }
