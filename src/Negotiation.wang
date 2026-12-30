@@ -1,5 +1,5 @@
 // Pure HTTP policy. Untrusted payloads cannot supply transport controls.
-import jsonwire;
+import JsonWire;
 fn Text(obj: json, key: string) -> string {
     const value = Json.Get(obj, key);
     if (Json.Type(value) != "string") { return ""; }
@@ -148,7 +148,7 @@ fn ReadReplyHeaders(document: json) -> ReplyHeaders {
     const data = Json.Stringify(document).AsBytes();
     const cap: int32 = 393216;
     if (data.Len() > cap) { return BadHeaders(); }
-    const scan = jsonwire.scan_window(data,0,data.Len(),cap,1,482);
+    const scan = JsonWire.scan_window(data,0,data.Len(),cap,1,482);
     if (!scan.ok || scan.tokens.Len()<2 || scan.tokens.Get(0).kind!="object_start" || scan.tokens.Get(scan.tokens.Len()-1).kind!="object_end") { return BadHeaders(); }
     var names: Map<string,string> = Map.New();
     var values: Map<string,string> = Map.New();
@@ -160,8 +160,8 @@ fn ReadReplyHeaders(document: json) -> ReplyHeaders {
         const colon = scan.tokens.Get(index+1);
         const item = scan.tokens.Get(index+2);
         if (keyToken.kind!="key" || colon.kind!="colon" || item.kind!="string") { return BadHeaders(); }
-        const keyDecoded = jsonwire.decode_string_window(scan.data,keyToken.start,keyToken.end-keyToken.start,cap,128);
-        const decoded = jsonwire.decode_string_window(scan.data,item.start,item.end-item.start,cap,8192);
+        const keyDecoded = JsonWire.decode_string_window(scan.data,keyToken.start,keyToken.end-keyToken.start,cap,128);
+        const decoded = JsonWire.decode_string_window(scan.data,item.start,item.end-item.start,cap,8192);
         if (!keyDecoded.ok || !decoded.ok) { return BadHeaders(); }
         const name = keyDecoded.data.AsString();
         const value = decoded.data.AsString();

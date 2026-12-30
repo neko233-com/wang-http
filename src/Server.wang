@@ -1,4 +1,4 @@
-import "Negotiation.wang" as policy;
+import "Negotiation.wang" as Policy;
 
 // HTTP primitives are enabled by the Wang service runtime. No FFI or custom socket parser.
 pub fn Listen(address: string) -> json {
@@ -12,11 +12,11 @@ pub fn Accept(timeoutMs: int64) -> json {
 }
 
 pub fn Header(req: json, name: string) -> string {
-    return policy.Header(req, name);
+    return Policy.Header(req, name);
 }
 
 pub fn MatchRoute(req: json, pattern: string) -> json {
-    return policy.MatchRoute(req, pattern);
+    return Policy.MatchRoute(req, pattern);
 }
 
 fn Command(req: json) -> json {
@@ -46,7 +46,7 @@ pub fn Multipart(req: json, dir: string, maxFiles: int64, maxBytes: int64) -> js
 }
 
 pub fn PrepareReply(req: json, res: json) -> json {
-    return policy.PrepareReply(req, res);
+    return Policy.PrepareReply(req, res);
 }
 
 pub fn Reply(req: json, res: json) -> json {
@@ -66,8 +66,8 @@ pub fn Static(req: json, root: string) -> json {
     }
     var path = Json.AsString(Json.Get(req, "path"));
     if (path == "/") { path = "/index.html"; }
-    if (!policy.SafePath(path) || root == "") { return Missing(); }
-    const mime = policy.Mime(path);
+    if (!Policy.SafePath(path) || root == "") { return Missing(); }
+    const mime = Policy.Mime(path);
     if (mime == "") { return Missing(); }
     const rootInfo = Sys.ServiceStat(Json.FromString(root));
     if (Json.AsString(Json.Get(rootInfo, "kind")) != "dir") { return Missing(); }
