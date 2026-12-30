@@ -7,12 +7,12 @@ description: "Use bounded HTTP/1.1 request/response helpers, router and local st
 
 Use the exact package API, not a guessed standard-library equivalent.
 
-- Package: `wang-http`, manifest version `0.2.0`, entry `src/lib.wang`.
-- Source revision: `405bed77d6e4b4b60047d70d6ab3c6a9c88d5956` (reviewed source, not a release tag).
+- Package: `wang-http`, manifest version `0.2.0`, entry `src/Lib.wang`.
+- Source revision: `d8d5ea11b9d05808d15b4fbea8bc38506232f809` (reviewed source, not a release tag).
 - Catalog source evidence: `9697fb051a748dc016437ac3d7295254a0d5a1cb` (historical proof may differ from the source revision).
 - Declared dependency aliases: none. Preserve a checked lock and the configured shared cache.
-- Read `wang.toml`, `src/lib.wang`, and `README.md` before implementing a consumer; exact signatures and limitations live there. Relative imports are case-sensitive.
-- For a new consumer, the named-ref descriptor is `http = { git = "https://github.com/neko233-com/wang-http", branch = "main" }` under `[dependencies]`. Verify the resolved commit against the source you reviewed and retain its exact lock. Import with `import http;`. Do not silently update an existing lock.
+- Read `wang.toml`, `src/Lib.wang`, and `README.md` before implementing a consumer; exact signatures and limitations live there. Relative imports are case-sensitive.
+- For a new consumer, the named-ref descriptor is `WangHttp = { git = "https://github.com/neko233-com/wang-http", branch = "main" }` under `[dependencies]`. Verify the resolved commit against the source you reviewed and retain its exact lock. Import with `import WangHttp;`. Do not silently update an existing lock.
 
 ## Choose the API
 
@@ -56,3 +56,5 @@ Use the exact package API, not a guessed standard-library equivalent.
 - Retry-After is singular case-insensitive in the shared bounded response parser; duplicates even equal, chunk-trailer injection and interim100 override refuse. Preserve single raw delta/date/other value (semantic retry policy separate), no auto retry or unknown POST replay. Exact targeted VM/native1/1 at405bed77.
 
 - Root strict WBC RetryAfterMetadata actual 1/1 with compiler `09803fa8…` after removing native-only `TcpReady*` cohort; use `PrepareHttpBytesRequest`, `AdvanceBinaryFrame`, `FinishBinaryFrame`, `BoundedBinaryFailure` for validated transport composition. Do not weaken WBC strict or silently run the native child. See `cooperative/AGENTS.md`.
+
+- Canonical current primary source actual: b7c9 VM45/45 local synthetic; retirement compiler19f2689 strict root and optional child ownership clean, Retry-After1/1 and fixed owner privacy PASS. Historical native/live receipts are version-scoped.
