@@ -142,3 +142,7 @@ still empty PATH and no Git process. This closes this exact HTTP typed stock
 build with owner-permitted Git, not other TLS profiles or platforms.
 
 Canonical source migration: strict primary retirement compiler 19f2689062bb ownership clean on exact local same-candidate root/child; independent private-owner refusal actual. Historical native/peer receipts retain their exact versions.
+
+## Exact canonical installed source receipt
+
+Exact public source efa2511f6d8a63b89f3a1be14b043e4e487c2206, three-row same-source v3 lock 1b013645116cce24c0519c2050a1daf0afc581ab5c902543846ea2efd9ea375f, strict retirement19f2689 10/307/48 ownership clean and lock unchanged, Git-only PATH/network denied after acquisition. No new native/peer claim.
