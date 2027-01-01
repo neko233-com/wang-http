@@ -1,12 +1,12 @@
 ---
 name: wang-http-https
-description: Use explicit native Linux x64 TLS1.3 HTTPS with bounded binary HTTP framing, independent trusted endpoint and one DER CA.
+description: Use explicitly qualified native TLS1.3 HTTPS with bounded binary HTTP framing, independent trusted endpoint and one DER CA.
 ---
 
 - Package `wang-http-https`, entry `src/Lib.wang`; parent `http` comes from the same exact repository snapshot. Use `git_package` with `subdir = "https"`; install an exact reviewed commit with `--reachable` on the authorized named branch (Wang a1e0a916 or newer, max depth 512) and keep both root/child v3 application lock rows. Do not commit a self-referential child lock. Actual external installed proof `2ed83e615e8d610656d9cceb45221002a0f5397c` uses ordinary project `build-bin .` (not single-file). Read README and source signatures first.
 - `FetchBytesBounded` requires URI host matching an independently configured TLS name, canonical separately trusted IPv4:port and one DER CA; no DNS or trust bypass. No plaintext fallback, redirects or automatic replay. Do not log authorization, credentials, keys, or response bodies.
 - Check `TransportOk`, HTTP `Response.Ok`, owned `Response.Body`, and `UnknownOutcome`; after attempted dispatch failures must be reconciled before issuing another request. One socket per call; 1 MiB request, 4 MiB wire response, 16KiB TLS windows, 1–60000 ms deadline. Close-delimited requires authenticated close-notify.
-- Only explicit linked native `x86_64-unknown-linux-musl` supported, no VM/WBC/Mac/Windows TLS acceptance. Keep actual archive input from same trusted compiler source, no downloads or unsafe fallbacks. Use `wang check --ownership` for pure check; use `./scripts/RunNativeGate.sh <reviewed exact public commit>` for actual local independent Go TLS1.3 proof, never GitHub Actions. The gate owns and cleans only scratch keys/builds/loopback peer.
+- Historical explicit linked native `x86_64-unknown-linux-musl` gate, plus the scoped Mac ARM64 stock0 HTTP/1.1 options receipt below. No VM/WBC/Windows or unqualified profile acceptance. Keep actual archive input from same trusted compiler source, no downloads or unsafe fallbacks. Use `wang check --ownership` for pure check; use `./scripts/RunNativeGate.sh <reviewed exact public commit>` for actual local independent Go TLS1.3 proof, never GitHub Actions. The gate owns and cleans only scratch keys/builds/loopback peer.
 
 - Current source `ec19cda03c975cf88c085ef19447426253bcdcb7` adds
   `OpenFixedLengthPut` and private-state `FixedLengthPut`. Explicit exact
@@ -47,3 +47,5 @@ Fresh exact v3 four-row consumer HDFS82f2e513d2583a97b26a1ff5c895c853a550765b an
 - Exact typed root+HTTPS stock0 build after owner Git allowance: unchanged lock fc927f2c..., strict10/385/54, byte-identical native ELF3424d09d to actual12/12 TLS peer; no repeat. Empty PATH historical failure was Git custody, not provider.
 
 - Canonical source `efa2511f6d8a63b89f3a1be14b043e4e487c2206`: use `WangHttps` and `WangHttp` same-source dependency, strict primary retirement compiler19f2689 ownership clean. Actual historical peer receipts stay exact; no new peer/native run claimed.
+
+- `FetchHttp11Options` closes the already-parsed JSON option object to four mandatory fields: proto strictly `1.1`, method string, timeout integer 1–60000 ms, cap integer 1–4194304 wire bytes. Separate owned typed header map/body and explicit trusted IPv4 endpoint/name/DER; delegate existing checked transport, no retry/redirect/decompress/default roots/automatic protocol fallback. This is not the language `Net.HttpFetch`. Actual released Mac ARM64 Wang 1.1.0 CWANG0 strict10/393/54, native options 12 negative assertions zero independent accepts, one exact binary TLS1.3/H1 exchange no replay. No old suite, installed consumer, VM/WBC, other target or system trust claim.

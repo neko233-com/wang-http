@@ -127,7 +127,7 @@ Local macOS VM and native: three new cases plus 23 affected existing HTTP cases 
 
 Pure policy and scanner acceptance: two targeted VM/native tests and 26 affected prior local HTTP tests each.
 
-The independent [wang-http-https](https/README.md) opt-in child package now exercises these helpers with a checked TLS1.3 record transport and same-snapshot exact consumer lock. Verified Linux x64 musl native only; no default root dependency, Mac/Windows/VM/WBC TLS claim, trust bypass or plaintext fallback.
+The independent [wang-http-https](https/README.md) opt-in child package now exercises these helpers with a checked TLS1.3 record transport and same-snapshot exact consumer lock. Historical Linux x64 musl native qualification; the scoped Mac ARM64 Wang 1.1.0 HTTP/1.1 options receipt is in the child README. No default root dependency, Windows/VM/WBC TLS claim, trust bypass or plaintext fallback.
 
 ## Checked service response descriptors
 
@@ -216,3 +216,7 @@ The optional `cooperative/` package (`wang-http-cooperative`) exports `FetchMany
 ## Canonical source migration / 规范源码
 
 Use `WangHttp`, distinct from native `Http`, and exact `src/Lib.wang` entry. Optional same-source child keys are `WangHttps` (subdir https) and `HttpCooperative` (subdir cooperative). Git origins/subdirs remain unchanged; historical tags are unchanged and not current canonical proof. CWANG=0 Mac primary development b7c9c8a64b3e strict ownership and local VM45/45; strict retirement compiler 19f2689062bb checked root 7/274/43, optional HTTPS8/298/45, cooperative8/282/46 with ownership clean; targeted Retry-After singular parser 1/1 and external fixed PUT private-owner direct/reflect/construct refusal PASS, 41 API articles generated. No new live service/native or full platform claim.
+
+### Explicit HTTP/1.1 options adapter
+
+The optional `WangHttps.FetchHttp11Options` accepts an explicit closed JSON option object (`proto: "1.1"`, `method`, `timeoutMs`, `maxResponseBytes`) and separate typed headers/body, trusted numeric endpoint, certificate identity and DER CA. It delegates to the existing checked HTTPS transport, not `Net.HttpFetch`; the root package remains TLS-free. See [the precise usage and Mac ARM64 scoped receipt](https/README.md#explicit-http11-options-adapter).

@@ -32,7 +32,7 @@ Use the exact package API, not a guessed standard-library equivalent.
 
 - No TLS in bounded client, no full production server. Legacy Fetch/FetchFollow have different redirect contracts; never automatically replay writes.
 - Existing bounded binary call remains 4 MiB total wire/1 MiB request, separate opt-in fixed-length PUT window writer only verified native Linux x64, no generic streaming or connection reuse; text FetchBounded retains EOF/UTF-8 semantics.
-- Root remains TLS-free. Child HTTPS verified official stock0 Linux amd64 target guest on physical AArch64 Kiri, compiler-owned provider and explicit DER CA; no DNS, VM/WBC, system CA bundle, other platforms or insecure fallback.
+- Root remains TLS-free. Historical child HTTPS verified official stock0 Linux amd64 target guest on physical AArch64 Kiri, compiler-owned provider and explicit DER CA; see the scoped Mac ARM64 HTTP/1.1 options receipt below. No DNS, VM/WBC, system CA bundle or insecure fallback.
 - Service I/O verified only explicit local service-enabled VM; pure response policy native tested, no native server transport, general request body streaming, concurrent production or external service claim.
 
 ## Local validation
@@ -58,3 +58,5 @@ Use the exact package API, not a guessed standard-library equivalent.
 - Root strict WBC RetryAfterMetadata actual 1/1 with compiler `09803fa8…` after removing native-only `TcpReady*` cohort; use `PrepareHttpBytesRequest`, `AdvanceBinaryFrame`, `FinishBinaryFrame`, `BoundedBinaryFailure` for validated transport composition. Do not weaken WBC strict or silently run the native child. See `cooperative/AGENTS.md`.
 
 - Canonical current primary source actual: b7c9 VM45/45 local synthetic; retirement compiler19f2689 strict root and optional child ownership clean, Retry-After1/1 and fixed owner privacy PASS. Historical native/live receipts are version-scoped.
+
+- `WangHttps.FetchHttp11Options` is the optional child-only closed options adapter; use exactly proto `1.1`, method string, integer timeout 1–60000 ms and wire cap 1–4194304 bytes; separately typed headers/body, endpoint, trusted SAN and DER root. Reject unknown options, unsupported protocols and default trust before socket. Scope: released Mac ARM64 Wang 1.1.0 stock0 strict 10/393/54, 12 rejected options with zero accepts, one exact TLS1.3 HTTP/1.1 four-byte exchange. No core Net.HttpFetch parity or other profile/platform claim.

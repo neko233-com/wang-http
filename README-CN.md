@@ -81,7 +81,7 @@ Mac VM/native 各 3 个新用例及 23 个受影响旧用例通过，严格所�
 
 HTTPS 独立纯策略：`PrepareHttpsBytesRequest` 检查独立可信域名/IP 身份及数字 IPv4:端口（端口必须与 URL 一致），生成原始 HTTP 请求但不联网。`NewBinaryFrameScan`、`AdvanceBinaryFrame`、`FinishBinaryFrame` 共享有界报文扫描和最终校验；每条响应使用独立且单调增长的缓冲区、固定上限及 HEAD 策略。根模块仍无 TLS 依赖，策略不能替代 TLS 认证。
 
-独立的 [wang-http-https](https/README.md) 子包使用以上共享契约及同快照精确应用锁，实现原生 HTTPS TLS1.3。仅验证 Linux x64 musl 原生通道；根包不引入 TLS，拒绝不安全信任和明文回退。
+独立的 [wang-http-https](https/README.md) 子包使用以上共享契约及同快照精确应用锁，实现原生 HTTPS TLS1.3。此前验证 Linux x64 musl 原生通道；新增 Mac ARM64 Wang 1.1.0 HTTP/1.1 选项接口的限定验收见子包文档。根包不引入 TLS，拒绝不安全信任和明文回退。
 
 ## 服务端响应描述校验
 
@@ -114,3 +114,7 @@ Host/Content-Length、独立可信名称/数字端点，拒绝TE/Trailer/Expect/
 ## Canonical source migration / 规范源码
 
 Use `WangHttp`, distinct from native `Http`, and exact `src/Lib.wang` entry. Optional same-source child keys are `WangHttps` (subdir https) and `HttpCooperative` (subdir cooperative). Git origins/subdirs remain unchanged; historical tags are unchanged and not current canonical proof. CWANG=0 Mac primary development b7c9c8a64b3e strict ownership and local VM45/45; strict retirement compiler 19f2689062bb checked root 7/274/43, optional HTTPS8/298/45, cooperative8/282/46 with ownership clean; targeted Retry-After singular parser 1/1 and external fixed PUT private-owner direct/reflect/construct refusal PASS, 41 API articles generated. No new live service/native or full platform claim.
+
+### 可选 HTTP/1.1 选项接口
+
+`WangHttps.FetchHttp11Options` 接收仅含 `proto: "1.1"`、`method`、`timeoutMs` 和 `maxResponseBytes` 的 JSON 对象，头部、正文、可信数字端点、证书身份及 DER CA 独立传入。无自动降级、系统默认信任、重定向或解压；复用现有 HTTPS 传输，不等同于语言内置 `Net.HttpFetch`。详见[子包验收说明](https/README.md#explicit-http11-options-adapter)。

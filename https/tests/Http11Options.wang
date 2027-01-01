@@ -1,0 +1,39 @@
+import WangHttps;
+import FileSystem;
+
+fn CheckRejected(options:json,url:string,ep:string,ca:bytes) {
+    const out=WangHttps.FetchHttp11Options(url,options,Map.New(),Bytes.New(0),ep,"localhost",ca);
+    Assert(!out.TransportOk && !out.UnknownOutcome && !out.Response.Ok);
+    AssertEq(out.Response.Status,0);
+    AssertEq(out.Response.Body.Len(),0);
+    AssertEq(out.Response.Error,"invalid http11 options");
+}
+fn main() {
+    const args=Os.Args(); AssertEq(args.Len(),3);
+    const mode=args[0];const ep=args[1];const ca=Crypto.HexDecodeBytes(FileSystem.read_bytes(args[2]));
+    const port=ep.Split(":")[1];
+    const url="https://localhost:"+port+"/binary";
+    if (mode=="options") {
+        CheckRejected(Json.Parse(r#"{}"#),url,ep,ca);
+        CheckRejected(Json.Parse(r#"{"proto":"auto","method":"POST","timeoutMs":1200,"maxResponseBytes":1024}"#),url,ep,ca);
+        CheckRejected(Json.Parse(r#"{"proto":"2","method":"POST","timeoutMs":1200,"maxResponseBytes":1024}"#),url,ep,ca);
+        CheckRejected(Json.Parse(r#"{"proto":"3","method":"POST","timeoutMs":1200,"maxResponseBytes":1024}"#),url,ep,ca);
+        CheckRejected(Json.Parse(r#"{"proto":"1.1","method":"POST","timeoutMs":1200,"maxResponseBytes":1024,"decompress":true}"#),url,ep,ca);
+        CheckRejected(Json.Parse(r#"{"proto":"1.1","method":"POST","timeoutMs":60001,"maxResponseBytes":1024}"#),url,ep,ca);
+        CheckRejected(Json.Parse(r#"{"proto":"1.1","method":"POST","timeoutMs":1200,"maxResponseBytes":4194305}"#),url,ep,ca);
+        CheckRejected(Json.Parse(r#"{"proto":"1.1","method":"POST","timeoutMs":"1200","maxResponseBytes":1024}"#),url,ep,ca);
+        CheckRejected(Json.Parse(r#"{"proto":"1.1","method":"POST","timeoutMs":1200,"maxResponseBytes":0}"#),url,ep,ca);
+        CheckRejected(Json.Parse(r#"{"proto":"1.1","method":"POST","timeoutMs":0,"maxResponseBytes":1024}"#),url,ep,ca);
+        CheckRejected(Json.Parse(r#"{"proto":"1.1","method":"POST","timeoutMs":1200,"redirect":false}"#),url,ep,ca);
+        CheckRejected(Json.Parse(r#"{"proto":"1.1","method":"POST","timeoutMs":1200,"defaultRoots":true}"#),url,ep,ca);
+    } else {
+        AssertEq(mode,"http11");
+        const options=Json.Parse(r#"{"proto":"1.1","method":"POST","timeoutMs":1200,"maxResponseBytes":1024}"#);
+        var headers:Map<string,string> = Map.New();headers.Set("Authorization","Bearer synthetic-fixture");
+        const out=WangHttps.FetchHttp11Options(url,options,headers,Crypto.HexDecodeBytes("00ff807f"),ep,"localhost",ca);
+        Assert(out.TransportOk && !out.UnknownOutcome && out.Response.Ok);
+        AssertEq(out.Response.Status,200);
+        AssertEq(Crypto.HexEncode(out.Response.Body),"00ff80c3");
+    }
+    Io.Println("PASS "+mode);
+}

@@ -227,3 +227,22 @@ fn openFixedPut(url:string,headers:Map<string,string>,length:int64,allowedEndpoi
     if(!pipe.WriteAll(prepared.Head)){var error=pipe.Error;if(error==""){error="head dispatch failed";}pipe.Drop(false);return closedFixedPut(error,true);}
     return new FixedLengthPut{pipe:pipe,remaining:length,limit:maxResponseBytes,allowContinue:allowContinue,phase:"Open",error:"",uncertain:false};
 }
+
+// Explicit HTTP/1.1 migration adapter. This is deliberately not Net.HttpFetch:
+// the caller owns endpoint/trust, headers/body are typed bytes and the option
+// object has a closed schema. No defaults, redirects, decompression or fallback.
+pub fn FetchHttp11Options(url:string,options:json,headers:Map<string,string>,body:bytes,allowedEndpoint:string,trustedName:string,caDer:bytes)->WangHttp.BoundedBinaryFetchResult {
+    if (Json.Type(options)!="object" || Json.Len(options)!=4) { return Failure("invalid http11 options",false); }
+    const proto=Json.Get(options,"proto");
+    const method=Json.Get(options,"method");
+    const timeout=Json.Get(options,"timeoutMs");
+    const limit=Json.Get(options,"maxResponseBytes");
+    if (Json.Type(proto)!="string" || Json.AsString(proto)!="1.1" ||
+        Json.Type(method)!="string" || Json.Type(timeout)!="int" || Json.Type(limit)!="int") {
+        return Failure("invalid http11 options",false);
+    }
+    const ms=Json.AsI64(timeout);
+    const cap=Json.AsI64(limit);
+    if (ms<1 || ms>60000 || cap<1 || cap>4194304) { return Failure("invalid http11 options",false); }
+    return FetchBytesBounded(Json.AsString(method),url,headers,body,allowedEndpoint,trustedName,caDer,ms as int32,cap as int32);
+}
