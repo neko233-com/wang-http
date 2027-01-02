@@ -184,7 +184,9 @@ pub fn SetResponseHeader(res: Response, name: string, value: string) -> Response
 pub fn RenderResponse(res: Response) -> string {
     if (res.Status < 100 || res.Status > 599 || !ValidFieldValue(res.Reason) || !HeaderMapValid(res.Headers)) { return ""; }
     var bodyless = res.Status < 200 || res.Status == 204 || res.Status == 304;
-    if (bodyless && res.Body != "") { return ""; }
+    // 205 carries no content, but unlike 204 it can use ordinary HTTP/1.1
+    // zero-length framing. Preserve the writer's explicit Content-Length: 0.
+    if ((bodyless || res.Status == 205) && res.Body != "") { return ""; }
     var out: string = "HTTP/1.1 " + "{res.Status}" + " " + res.Reason + CRLF();
     const keys = SortedKeys(res.Headers);
     var i: int64 = 0;
@@ -485,6 +487,10 @@ fn ParseResponseBytesInternal(data: bytes, headOnly: bool) -> BinaryFetchRespons
         index += 1;
     }
     if (chunked && length >= 0) { return BadBinaryResponse(code, headers, "conflicting framing"); }
+    // RFC 9110 section 15.3.6: Reset Content has no content. The shared head
+    // parser also serves the incremental scanner, so reject a nonzero
+    // declared length before receiving content, including a HEAD response.
+    if (code == 205 && length > 0) { return BadBinaryResponse(code, headers, "unexpected 205 content"); }
     var payload = data.Slice(cut + 4, data.Len());
     var body = Bytes.New(0);
     if (headOnly || code == 204 || code == 304 || (code >= 100 && code < 200)) {
@@ -497,6 +503,9 @@ fn ParseResponseBytesInternal(data: bytes, headOnly: bool) -> BinaryFetchRespons
         if (length >= 0 && payload.Len() != length) { return BadBinaryResponse(code, headers, "content-length mismatch"); }
         body = payload;
     }
+    // Keep ordinary zero-length, empty chunked and EOF framing intact;
+    // only deliver 205 when the final decoded content is empty.
+    if (code == 205 && body.Len() != 0) { return BadBinaryResponse(code, headers, "unexpected 205 content"); }
     return new BinaryFetchResponse { Ok: code >= 200 && code < 300, Status: code, Headers: headers, Body: body, Error: "" };
 }
 

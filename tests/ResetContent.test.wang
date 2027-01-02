@@ -1,0 +1,63 @@
+// RFC 9110 section 15.3.6: 205 Reset Content has no content.
+// These are complete in-memory messages, no socket/service/remote access.
+import "../src/Lib.wang" as WangHttp;
+
+@Test
+fn ResetContentRendererEmitsExplicitZeroLength(){
+    var response=WangHttp.NewResponse(205,"Reset Content");
+    AssertEq(WangHttp.RenderResponse(response),"HTTP/1.1 205 Reset Content\r\nContent-Length: 0\r\n\r\n");
+    response.Body="note";
+    AssertEq(WangHttp.RenderResponse(response),"");
+    var noContent=WangHttp.NewResponse(204,"No Content");
+    AssertEq(WangHttp.RenderResponse(noContent),"HTTP/1.1 204 No Content\r\n\r\n");
+    var ordinary=WangHttp.NewResponse(200,"OK");
+    ordinary.Body="ok";
+    AssertEq(WangHttp.RenderResponse(ordinary),"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+}
+
+@Test
+fn ResetContentAcceptsExactEmptyFraming(){
+    const fixed="HTTP/1.1 205 Reset Content\r\nContent-Length: 0\r\n\r\n";
+    const chunked="HTTP/1.1 205 Reset Content\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n";
+    for raw in [fixed,chunked]{
+        const bytes=raw.AsBytes();const scan=WangHttp.NewBinaryFrameScan();
+        for used in 1..bytes.Len()+1{
+            const complete=WangHttp.AdvanceBinaryFrame(scan,bytes,used,1024,false);
+            AssertEq(scan.Error,"");AssertEq(complete,used==bytes.Len());
+        }
+        const result=WangHttp.FinishBinaryFrame(bytes,false);
+        Assert(result.TransportOk&&!result.UnknownOutcome&&result.Response.Ok);
+        AssertEq(result.Response.Status,205);AssertEq(result.Response.Body.Len(),0);
+        AssertEq(result.Response.Error,"");
+        const parsed=WangHttp.ParseResponse(raw);Assert(parsed.Ok);AssertEq(parsed.Body,"");
+    }
+    // A close-delimited empty response is complete only at observed EOF.
+    // Supply its already complete bytes directly to the existing finalizer.
+    const close="HTTP/1.1 205 Reset Content\r\n\r\n".AsBytes();
+    const closeScan=WangHttp.NewBinaryFrameScan();
+    Assert(!WangHttp.AdvanceBinaryFrame(closeScan,close,close.Len(),1024,false));
+    AssertEq(closeScan.Error,"");
+    const closed=WangHttp.FinishBinaryFrame(close,false);
+    Assert(closed.TransportOk&&!closed.UnknownOutcome&&closed.Response.Ok);
+    AssertEq(closed.Response.Status,205);AssertEq(closed.Response.Body.Len(),0);
+    const head=WangHttp.FinishBinaryFrame(fixed.AsBytes(),true);
+    Assert(head.TransportOk&&!head.UnknownOutcome&&head.Response.Ok);AssertEq(head.Response.Body.Len(),0);
+}
+
+@Test
+fn ResetContentRefusesUnexpectedContent(){
+    // A plain application accidentally attaches a note to Reset Content.
+    // Return no application content on any rejected response.
+    const fixed="HTTP/1.1 205 Reset Content\r\nContent-Length: 4\r\n\r\nnote";
+    const chunked="HTTP/1.1 205 Reset Content\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nnote\r\n0\r\n\r\n";
+    const close="HTTP/1.1 205 Reset Content\r\n\r\nnote";
+    for raw in [fixed,chunked,close]{
+        const parsed=WangHttp.ParseResponseBytes(raw.AsBytes());
+        Assert(!parsed.Ok);AssertEq(parsed.Status,205);AssertEq(parsed.Error,"unexpected 205 content");AssertEq(parsed.Body.Len(),0);
+        const result=WangHttp.FinishBinaryFrame(raw.AsBytes(),false);
+        Assert(!result.TransportOk&&result.UnknownOutcome&&!result.Response.Ok);
+        AssertEq(result.Response.Status,205);AssertEq(result.Response.Body.Len(),0);
+    }
+    const ordinary=WangHttp.ParseResponseBytes("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nnote".AsBytes());
+    Assert(ordinary.Ok);AssertEq(ordinary.Body.AsString(),"note");
+}
