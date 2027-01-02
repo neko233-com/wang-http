@@ -43,6 +43,8 @@ fn main() {
 
 响应描述需要 `status`，可附带 `headers`。用 `data` 保存 JSON 载荷，`text` 保存文本，`file` 保存应用已授权的文件路径。三者只指定一种。禁止把用户输入作为响应描述或文件路径。传入完整的 `etag` 时支持 If-None-Match 与 If-Range。文件默认单段 Range 流式发送，返回 206 或 416。显式设置 `gzip: true` 才协商压缩，分段响应不压缩。
 
+强 `etag` 由调用方提供，标识选定表示及其内容编码对应的确切内容。`PrepareReply` 在请求运行时编码之前判断条件，不会为动态 gzip 推导新标签。若动态响应的标签对应未编码表示，且该表示可接受，请显式设置 `gzip: false`；若提供不同内容编码的表示，调用方应先控制所选编码和确切内容字节，再于 `PrepareReply` 之前选定相应的不同强标签，而不是在条件判断后重写。仅选定标签并不能保证动态 gzip 字节可复现。弱标签不能用于有效的 `If-Range` 验证。参见 [RFC 9110 §8.8.3.3](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.8.3.3) 和 [§13.1.5](https://www.rfc-editor.org/rfc/rfc9110.html#section-13.1.5)。这是根据源码整理的使用说明，不是新的运行时或提供者验收结论。
+
 ## 客户端和验证
 
 `FetchFollow` 仅跟随同源 301、302、303、307、308 并限制重定向次数；跨源重定向会在第二次连接之前拒绝，防止转发凭证或请求正文。客户端仅支持明文 HTTP。生产 HTTPS 请在反向代理终止 TLS。`SetHeader` 和 `SetResponseHeader` 不区分大小写替换名称，会更新传入对象并返回一份头部独立的副本，链式写法应保留返回值。
