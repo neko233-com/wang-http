@@ -1031,6 +1031,8 @@ pub fn Listen(address: string) -> json { return Transport.Listen(address); }
 pub fn Accept(timeoutMs: int64) -> json { return Transport.Accept(timeoutMs); }
 // @api Read a service request header without case sensitivity. | 不区分大小写读取服务请求头。
 pub fn Header(req: json, name: string) -> string { return Transport.Header(req, name); }
+// @api Read a literal normalized field from a caller-owned flat request header map; not transport validation. | 按字面读取调用方已规范化的扁平请求头字段，不执行传输校验。
+pub fn HeaderExact(req: json, name: string) -> string { return Transport.HeaderExact(req, name); }
 // @api Match a service request path to a route pattern. | 匹配服务请求路径与路由模式。
 pub fn MatchRoute(req: json, pattern: string) -> json { return Transport.MatchRoute(req, pattern); }
 // @api Read and bound a service JSON body. | 读取并限制服务 JSON 正文大小。

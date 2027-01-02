@@ -1,0 +1,23 @@
+import "../src/Lib.wang" as WangHttp;
+
+@Test
+fn ExactFlatHeaderPreservesLiteralNameAndOrdinaryBehavior() {
+    const req = Json.Parse(r#"{"headers":{"x.project-id":"demo","content-type":"text/plain","empty":""}}"#);
+    AssertEq(WangHttp.HeaderExact(req,"x.project-id"),"demo");
+    AssertEq(WangHttp.HeaderExact(req,"content-type"),"text/plain");
+    AssertEq(WangHttp.Header(req,"Content-Type"),"text/plain");
+    AssertEq(WangHttp.HeaderExact(req,"Content-Type"),"");
+    AssertEq(WangHttp.HeaderExact(req,"missing"),"");
+    AssertEq(WangHttp.HeaderExact(req,"empty"),"");
+}
+
+@Test
+fn ExactFlatHeaderDoesNotInterpretNestedNames() {
+    const nested = Json.Parse(r#"{"headers":{"x":{"project-id":"demo"}}}"#);
+    AssertEq(WangHttp.HeaderExact(nested,"x.project-id"),"");
+    const ordinary = Json.Parse(r#"{"headers":{"x.project-id":"demo","content-type":2}}"#);
+    AssertEq(WangHttp.HeaderExact(ordinary,"content-type"),"");
+    const flat = Json.Parse(r#"{"headers":{"x.project-id":"demo"}}"#);
+    AssertEq(WangHttp.HeaderExact(flat,"x.project-id"),"demo");
+    AssertEq(WangHttp.HeaderExact(flat,"x project-id"),"");
+}

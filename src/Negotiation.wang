@@ -11,6 +11,43 @@ pub fn Header(req: json, name: string) -> string {
     return Text(Json.Get(req, "headers"), name.ToLower());
 }
 
+// Opt-in exact lookup on an already normalized, caller-owned flat map.
+// No normalization, transport/authentication validation, or path fallback.
+pub fn HeaderExact(req: json, name: string) -> string {
+    if (!HeaderName(name) || name != name.ToLower()) { return ""; }
+    const document = Json.Get(req, "headers");
+    if (Json.Type(document) != "object" || Json.Len(document) > 120) { return ""; }
+    const cap: int32 = 393216;
+    const serialized = Json.Stringify(document);
+    if (serialized.Len() > cap) { return ""; }
+    const data = serialized.AsBytes();
+    if (data.Len() > cap) { return ""; }
+    const scan = JsonWire.scan_window(data,0,data.Len(),cap,1,482);
+    if (!scan.ok || scan.tokens.Len()<2 || scan.tokens.Get(0).kind!="object_start" || scan.tokens.Get(scan.tokens.Len()-1).kind!="object_end") { return ""; }
+    var result = "";
+    var index: int32 = 1;
+    while (index < scan.tokens.Len()-1) {
+        if (index+2 >= scan.tokens.Len()) { return ""; }
+        const keyToken = scan.tokens.Get(index);
+        const colon = scan.tokens.Get(index+1);
+        const item = scan.tokens.Get(index+2);
+        if (keyToken.kind!="key" || colon.kind!="colon" || item.kind!="string") { return ""; }
+        const key = JsonWire.decode_string_window(scan.data,keyToken.start,keyToken.end-keyToken.start,cap,128);
+        if (!key.ok) { return ""; }
+        if (key.data.AsString() == name) {
+            const value = JsonWire.decode_string_window(scan.data,item.start,item.end-item.start,cap,8192);
+            if (!value.ok) { return ""; }
+            result = value.data.AsString();
+        }
+        index += 3;
+        if (index < scan.tokens.Len()-1) {
+            if (scan.tokens.Get(index).kind != "comma") { return ""; }
+            index += 1;
+        }
+    }
+    return result;
+}
+
 pub fn MatchRoute(req: json, pattern: string) -> json {
     const path = Text(req, "path");
     if (!path.StartsWith("/") || !pattern.StartsWith("/")) { return Json.Null(); }

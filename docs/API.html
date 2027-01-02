@@ -33,6 +33,7 @@
 <article id="Listen"><h2><code>pub fn Listen(address: string) -&gt; json</code></h2><p lang="en">Listen in the explicitly enabled Wang service runtime.</p><p lang="zh">在显式启用的 Wang 服务运行时监听端口。</p></article>
 <article id="Accept"><h2><code>pub fn Accept(timeoutMs: int64) -&gt; json</code></h2><p lang="en">Accept one service request or return null on timeout.</p><p lang="zh">接收一条服务请求，超时返回 null。</p></article>
 <article id="Header"><h2><code>pub fn Header(req: json, name: string) -&gt; string</code></h2><p lang="en">Read a service request header without case sensitivity.</p><p lang="zh">不区分大小写读取服务请求头。</p></article>
+<article id="HeaderExact"><h2><code>pub fn HeaderExact(req: json, name: string) -&gt; string</code></h2><p lang="en">Read a literal normalized field from a caller-owned flat request header map; not transport validation.</p><p lang="zh">按字面读取调用方已规范化的扁平请求头字段，不执行传输校验。</p></article>
 <article id="MatchRoute"><h2><code>pub fn MatchRoute(req: json, pattern: string) -&gt; json</code></h2><p lang="en">Match a service request path to a route pattern.</p><p lang="zh">匹配服务请求路径与路由模式。</p></article>
 <article id="ReadJson"><h2><code>pub fn ReadJson(req: json, limit: int64) -&gt; json</code></h2><p lang="en">Read and bound a service JSON body.</p><p lang="zh">读取并限制服务 JSON 正文大小。</p></article>
 <article id="Multipart"><h2><code>pub fn Multipart(req: json, dir: string, maxFiles: int64, maxBytes: int64) -&gt; json</code></h2><p lang="en">Read multipart into an authorized dedicated directory.</p><p lang="zh">将 multipart 写入已授权专属目录。</p></article>

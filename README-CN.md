@@ -35,6 +35,7 @@ fn main() {
 | --- | --- |
 | `Listen(address)` / `Accept(timeoutMs)` | 监听成功返回实际端口。等待时间单位为毫秒，超时返回 JSON null。每个进程有一个当前监听器。 |
 | `Header(req,name)` / `MatchRoute(req,pattern)` | 会话请求包含 rid、method、path、query、peer、headers、length。请求头查找不区分大小写。路径模式支持 `:id`、单段 `*`，命中返回参数对象，未命中返回 null。按 method 分派由应用控制。 |
+| `HeaderExact(req,name)` | 可选的字面字段查找，调用方提供已小写规范化的扁平字符串请求头映射，支持含点号的字段名。缺失、空值、非支持结构或超出查找限制均返回空字符串（120 个成员、序列化 UTF-8 393216 字节、键名 128 字节、选中值 8192 字节）。不做规范化、路径回退、重复项处理、请求头真实性/校验或传输策略；普通不区分大小写的服务端读取仍用 `Header`。 |
 | `ReadJson(req,limit)` | 限制字节数，最大 16 MiB。空正文返回空对象，超过限制、格式错误或 JSON null 返回 null。 |
 | `Multipart(req,dir,maxFiles,maxBytes)` | 先鉴权，检查总 Content-Length，创建请求专属空目录。按文件顺序写入编号文件，maxBytes 限制每个文件。返回 fields 和 files 数组（name、field、path、bytes）。客户端文件名仅作元数据。应用负责成功后的发布或清理及删除空目录。 |
 | `Static(req,root)` | 返回静态响应描述。根目录只放公开网页资源。支持 GET/HEAD，`/` 对应 index.html。拒绝隐藏段、路径逃逸、编码分隔符、链接跳转和非前端格式。 |

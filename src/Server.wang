@@ -15,6 +15,10 @@ pub fn Header(req: json, name: string) -> string {
     return Policy.Header(req, name);
 }
 
+pub fn HeaderExact(req: json, name: string) -> string {
+    return Policy.HeaderExact(req, name);
+}
+
 pub fn MatchRoute(req: json, pattern: string) -> json {
     return Policy.MatchRoute(req, pattern);
 }
