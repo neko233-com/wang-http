@@ -69,8 +69,9 @@ fn Opaque(tag: string) -> string {
 }
 
 fn ValidETag(tag: string) -> bool {
+    if (tag.Len() > 1024) { return false; }
     const opaque = Opaque(tag);
-    if (opaque.Len() < 2 || tag.Len() > 1024 || !opaque.StartsWith("\"") || !opaque.EndsWith("\"")) { return false; }
+    if (opaque.Len() < 2 || !opaque.StartsWith("\"") || !opaque.EndsWith("\"")) { return false; }
     const data = opaque.AsBytes();
     for i in 1..data.Len()-1 {
         const n = data[i] as int32;
@@ -81,7 +82,7 @@ fn ValidETag(tag: string) -> bool {
 
 // Commas inside a quoted opaque entity-tag are data, not list delimiters.
 fn NotModified(header: string, tag: string) -> bool {
-    if (header.AsBytes().Len() > 8192) { return false; }
+    if (header.Len() > 8192 || header.AsBytes().Len() > 8192) { return false; }
     if (header.Trim() == "*") { return true; }
     var start: int32 = 0;
     var quoted = false;

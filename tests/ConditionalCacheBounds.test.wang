@@ -1,0 +1,42 @@
+import "../src/Negotiation.wang" as Negotiation;
+
+fn ConditionalHeader(size: int32) -> string {
+    const raw = Bytes.New(size);
+    for i in 0..size { raw[i] = 32; }
+    raw[size-3] = 34; raw[size-2] = 97; raw[size-1] = 34;
+    return raw.AsString();
+}
+
+fn WeakTag(size: int32) -> string {
+    const raw = Bytes.New(size);
+    for i in 0..size { raw[i] = 97; }
+    raw[0] = 87; raw[1] = 47; raw[2] = 34; raw[size-1] = 34;
+    return raw.AsString();
+}
+
+@Test
+fn ConditionalCacheFieldKeepsExactByteBoundary() {
+    const req = Json.Parse(r#"{"rid":1,"method":"GET","headers":{}}"#);
+    const res = Json.Parse(r#"{"status":200,"text":"a","etag":"\"a\""}"#);
+    Json.Set(req,"headers.if-none-match",Json.FromString(ConditionalHeader(8192)));
+    AssertEq(Json.AsI64(Json.Get(Negotiation.PrepareReply(req,res),"status")),304);
+    Json.Set(req,"headers.if-none-match",Json.FromString(ConditionalHeader(8193)));
+    AssertEq(Json.AsI64(Json.Get(Negotiation.PrepareReply(req,res),"status")),200);
+    Json.Set(req,"headers.if-none-match",Json.FromString("W/\"a\""));
+    AssertEq(Json.AsI64(Json.Get(Negotiation.PrepareReply(req,res),"status")),304);
+}
+
+@Test
+fn WeakEntityTagKeepsExistingScalarBoundary() {
+    const req = Json.Parse(r#"{"rid":2,"method":"GET","headers":{}}"#);
+    const res = Json.Parse(r#"{"status":200,"text":"a"}"#);
+    const valid = WeakTag(1024);
+    Json.Set(res,"etag",Json.FromString(valid));
+    const accepted = Negotiation.PrepareReply(req,res);
+    AssertEq(Json.AsI64(Json.Get(accepted,"status")),200);
+    AssertEq(Json.AsString(Json.Get(accepted,"headers.ETag")),valid);
+    Json.Set(res,"etag",Json.FromString(WeakTag(1025)));
+    const refused = Negotiation.PrepareReply(req,res);
+    AssertEq(Json.AsI64(Json.Get(refused,"status")),500);
+    AssertEq(Json.AsString(Json.Get(refused,"text")),"Invalid response");
+}
